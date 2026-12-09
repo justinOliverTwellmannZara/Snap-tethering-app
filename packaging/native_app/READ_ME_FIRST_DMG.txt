@@ -9,7 +9,15 @@ INSTALL
   First launch: System Settings > Privacy & Security > "Open Anyway",
   then your password. If macOS asks about the Desktop folder, click OK.
 
-NEW IN __VERSION__: SLIMMER WIRELESS PANE, MUCH BIGGER SETTINGS
+NEW IN __VERSION__
+  - Settings: boxes sized to what they hold, nothing cut off; the session
+    folder name shows when Settings opens; the KEYS column lines up.
+  - Snap has a new internal app ID, so its window settings (colours, pins,
+    keys, startup choices) start fresh once, and macOS asks once more about
+    the local network. Session folders and the engine's settings are kept.
+  - An Apple Silicon version (macOS 14 or newer).
+
+FROM 5.6.0: SLIMMER WIRELESS PANE, MUCH BIGGER SETTINGS
   Wireless pane
   - Slimmer, and it can be tucked away like the other panels: the pin
     button at its top. Tucked away, it slides out when the pointer
