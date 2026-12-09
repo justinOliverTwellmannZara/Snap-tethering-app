@@ -21,7 +21,7 @@ note "   window binary: $(file -b "$APP/Contents/MacOS/Snap")"
 
 cd "$ROOT/packaging/tests"
 for t in tl_engine_test tg_engine_test tg_earlier_test; do
-    TEST_EXIFTOOL="$RES/exiftool/exiftool" "$PY" "$t.py" > "$OUT/$t.txt" 2>&1
+    TEST_EXIFTOOL="$RES/exiftool/exiftool" TL_FFMPEG="$RES/ffmpeg/ffmpeg" "$PY" "$t.py" > "$OUT/$t.txt" 2>&1
     rc=$?
     note "   $t: $( [ $rc -eq 0 ] && echo PASSED || echo "FAILED (exit $rc)") -- $(grep -c '^  ok' "$OUT/$t.txt") ok, $(grep -c '^  FAIL' "$OUT/$t.txt") failed"
     grep '^  FAIL' "$OUT/$t.txt" | sed 's/^/      /' | tee -a "$SUM"
@@ -29,7 +29,7 @@ for t in tl_engine_test tg_engine_test tg_earlier_test; do
     pkill -f "run_fake_service.py" 2>/dev/null; pkill -f "fake_tethergallery" 2>/dev/null; sleep 2
 done
 
-LOG="$HOME/Library/Logs/CameraTether/CameraTether.log"
+LOG="$HOME/Library/Logs/Snap/Snap.log"
 run_app() {   # $1 = SNAP_SHOW value ("" = plain), $2 = screenshot name
     pkill -x Snap 2>/dev/null; pkill -f "native_service/main.py" 2>/dev/null; sleep 2
     SNAP_SHOW="$1" "$APP/Contents/MacOS/Snap" > "$OUT/app-$2.txt" 2>&1 &

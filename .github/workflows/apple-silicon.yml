@@ -34,7 +34,7 @@ jobs:
         run: |
           V="$(cat packaging/native_app/VERSION)"
           TAG="v$V-as.${{ github.run_number }}"
-          FILES=$(ls dist/*.zip dist/*.sha256 dist/check/* 2>/dev/null || true)
+          FILES=$(find dist -maxdepth 1 \( -name "*.zip" -o -name "*.sha256" \) -size +0; find dist/check -type f -size +0 2>/dev/null)
           [ -n "$FILES" ] || exit 1
           gh release create "$TAG" $FILES --prerelease --target "${{ github.sha }}" \
             --title "Snap $V for Apple Silicon (build ${{ github.run_number }})" \
