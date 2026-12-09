@@ -89,6 +89,11 @@ final class SettingsForm: FlippedView {
     }
     private(set) var rows: [Row] = []
     var labelW: CGFloat = 230
+    /// The width each control was made with (layout never stretches or keeps a squeezed size).
+    private var wanted: [ObjectIdentifier: CGFloat] = [:]
+
+    /// Keep this view at a fixed width in its row (e.g. a column of key names).
+    func fixWidth(_ v: NSView, _ w: CGFloat) { wanted[ObjectIdentifier(v)] = w }
 
     @discardableResult
     func section(_ title: String) -> NSTextField {
@@ -102,7 +107,13 @@ final class SettingsForm: FlippedView {
     func field(_ title: String, _ controls: [NSView], note: String? = nil) -> NSTextField? {
         let l = NSTextField.themedLabel(title, dim: false, delta: -0.5)
         addSubview(l)
-        for c in controls { addSubview(c) }
+        for c in controls {
+            addSubview(c)
+            let editableText = (c as? NSTextField)?.isEditable ?? false
+            if (editableText || c is NSPopUpButton) && wanted[ObjectIdentifier(c)] == nil && c.frame.width > 0 {
+                wanted[ObjectIdentifier(c)] = c.frame.width
+            }
+        }
         var n: NSTextField?
         if let note = note {
             n = TL.wrapping(note, dim: true, delta: -2)
@@ -161,7 +172,8 @@ final class SettingsForm: FlippedView {
                         c.setFrameSize(c.fittingSize.width > 0 && c.frame.width == 0 ? c.fittingSize : c.frame.size)
                     }
                     let ch = min(max(c.frame.height, 20), rowH + 2)
-                    let cw = c.frame.width > 0 ? min(c.frame.width, W - x - x0) : 120
+                    let want = wanted[ObjectIdentifier(c)] ?? (c.frame.width > 0 ? c.frame.width : 120)
+                    let cw = max(20, min(want, W - x - x0))
                     c.frame = NSRect(x: x, y: y + (rowH - ch) / 2, width: cw, height: ch)
                     x += cw + 8
                     h = max(h, ch)
@@ -837,6 +849,7 @@ final class KeysSettingsTab: FlippedView {
             b.onClick = { [weak self] in self?.startCapture(a.id) }
             keyLabels[a.id] = l
             changeBtns[a.id] = b
+            form.fixWidth(l, 190)
             form.field(a.title, [l, b])
         }
         form.wide(message)
@@ -896,8 +909,6 @@ final class KeysSettingsTab: FlippedView {
         for a in KeyMap.actions {
             let moved = KeyMap.code(for: a) != a.code
             keyLabels[a.id]?.stringValue = KeyMap.name(KeyMap.code(for: a)) + (moved ? "   (Snap's: \(KeyMap.name(a.code)))" : "")
-            keyLabels[a.id]?.sizeToFit()
-            keyLabels[a.id]?.setFrameSize(NSSize(width: 170, height: keyLabels[a.id]?.frame.height ?? 18))
         }
         relayout()
     }

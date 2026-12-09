@@ -71,12 +71,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         selectTab(tab)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        window.makeFirstResponder(nil)          // no box focused (and left unfilled) on opening
     }
 
     func selectTab(_ k: String) {
         if tab == "keys" && k != "keys" { keys.disappear() }
         tab = ["general", "appearance", "wireless", "timelapse", "keys"].contains(k) ? k : "general"
         Prefs.set("settings.tab", tab)
+        window.makeFirstResponder(nil)
         tabBar.selected = tab
         let v: NSView
         switch tab {

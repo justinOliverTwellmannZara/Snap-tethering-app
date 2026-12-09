@@ -331,8 +331,11 @@ async def crash_resume():
             res = await c.wait(lambda e: e.get("type") == "tl_state" and e.get("state") == "shooting", 20)
             check(res is not None and res["session"]["folder"] == str(folder), "carried on by itself, same folder")
             await c.wait(lambda e: e.get("type") == "tl_frame", 20)
-            await asyncio.sleep(3)
-            jp = sorted(p.name for p in folder.glob("*.JPG"))
+            for _ in range(30):              # a busy machine may take a few seconds per frame
+                jp = sorted(p.name for p in folder.glob("*.JPG"))
+                if len(jp) > n_before:
+                    break
+                await asyncio.sleep(0.5)
             check(len(jp) > n_before and jp[-1] == f"TL_{len(jp):06d}.JPG", f"numbering carries on ({jp[-2:]})")
             await c.send({"type": "quit_app"})
             await c.wait(lambda e: e.get("type") == "quit_done", 30)
