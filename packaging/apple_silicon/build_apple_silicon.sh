@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Snap for Apple Silicon -- builds on an Apple Silicon Mac with Xcode and the
-# internet (e.g. a GitHub Actions macos-14 runner):
+# internet (e.g. a GitHub Actions macos-15 runner):
 #
 #   bash packaging/apple_silicon/build_apple_silicon.sh
 #
