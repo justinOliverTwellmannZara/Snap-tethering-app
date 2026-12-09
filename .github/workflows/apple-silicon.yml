@@ -1,0 +1,41 @@
+# Builds Snap for Apple Silicon on a GitHub-hosted Apple Silicon Mac, checks it,
+# and publishes Snap-<version>-AppleSilicon.zip (+ check results) as a release.
+name: Apple Silicon build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Snap.app and the disk image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash packaging/apple_silicon/build_apple_silicon.sh
+
+      - name: Check it (engine tests, app launch, screenshots)
+        id: check
+        continue-on-error: true
+        run: bash packaging/apple_silicon/test_on_mac.sh
+
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(cat packaging/native_app/VERSION)"
+          TAG="v$V-as.${{ github.run_number }}"
+          FILES=$(ls dist/*.zip dist/*.sha256 dist/check/* 2>/dev/null || true)
+          [ -n "$FILES" ] || exit 1
+          gh release create "$TAG" $FILES --prerelease --target "${{ github.sha }}" \
+            --title "Snap $V for Apple Silicon (build ${{ github.run_number }})" \
+            --notes "Check: ${{ steps.check.outcome }}. See summary.txt."

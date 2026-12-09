@@ -1,0 +1,172 @@
+Snap __VERSION__ -- what to test (window __VERSION__, engine __ENGINE__)
+==============================================================
+Plain text. Mark each line OK or describe what happened.
+
+NEW IN 5.6 -- WIRELESS PANE
+ 1. W: the slim WIRELESS pane on the right, pinned beside the photo.
+    Pin button (top of the pane): it tucks away and the photo fills the
+    window. Move the pointer to the right edge: it slides out; move away:
+    it slides back after a moment. View menu > Pin / Tuck Away does the
+    same. Remembered after reopening.
+ 2. Tucked away + full screen (F): the photo is truly full screen.
+ 3. Pane shows: status dot + state, device + camera, Received / On device
+    / Not brought in / Downloading, BRING IN N (only when there are
+    earlier shots), NEW SESSION, Settings...
+ 4. Device battery line: either "Device battery N%" with a small battery
+    (green / amber at 30% / red at 15%), or "Battery: not reported by
+    the device". Please write down which one you get with TetherGallery.
+ 5. Turn the device off: "Trying again" (if Snap still thinks it is
+    connected for a while, "Last heard from it N s ago" shows first).
+ 6. NEW SESSION: asks "Start a new session?"; YES clears the device (like
+    Cmd+U + Cmd+R on its page) and starts a new Snap session folder.
+    Next shot arrives as usual.
+ 7. Stars in Snap stay in Snap: rate a shot, reload the iPad page: no
+    Like there. Like on the iPad: Snap's stars don't change.
+ 8. Settings... in the pane opens Settings on the WIRELESS tab.
+
+NEW IN 5.6 -- SETTINGS (Cmd-,), five tabs; reopen Snap after each group
+   to check it was remembered
+ 9. Tabs GENERAL / APPEARANCE / WIRELESS / TIMELAPSE / KEYS; the window
+    remembers the last tab; scrolls when the screen is short.
+GENERAL
+10. New sessions go in: Choose... another folder, then NEW SESSION: the
+    new session folder is there. Desktop puts it back.
+11. Session folder name: type "{job} {date}" + Return, Job name "Test" +
+    Return: "Next one:" shows "Test 2026-..."; a new session uses it.
+12. Shots straight to the computer: prefix "AB" -> SAVE TO COMPUTER shots
+    are AB_0001.JPG.
+13. Put before every file name: "JOB" -> next shot JOB_DSC_xxxx (RAW and
+    JPEG both, XMP sidecar matches). Not on timelapse frames. Clear it.
+14. SAVE TO / RAW VIEW when Snap opens: choose CARD and Off, reopen Snap.
+15. Show each new shot: untick -> a new shot doesn't take over the view.
+16. Filmstrip: On the right / Along the bottom.
+17. Review on the camera's screen Off: shots don't show on the camera's
+    LCD. Hold 3 seconds (with On).
+18. Battery warning 60% / card warning 500 shots: the red badges appear
+    with a normal battery / card. Put back 20 / 50 / 5.
+19. Stars are written: "XMP sidecar only" -> rate a shot: .XMP only, RAW
+    unchanged (photo apps still show the stars). "Inside the file
+    only": no .XMP. Back to both.
+20. Ask before quitting off: Cmd-Q quits straight away (still asks if a
+    timelapse is running). Copy rated RAWs on quit off: nothing copied.
+21. Reopen TimeLapse / Wireless Mode: on, quit with W on, reopen: W on.
+22. Log detail: Detailed; Open Log shows more lines.
+23. Copy Report: paste into a text editor: plain text, no file or folder
+    names (look for [file name] / [folder name] / [path]).
+24. Reset General to Defaults: everything above back as it was.
+WIRELESS TAB
+25. Address + Connect / Disconnect; Recent devices menu connects; Forget.
+26. "Connect to the last device when Wireless Mode turns on" off: W on
+    does not connect by itself.
+27. Shots already on the device: "Bring them all in" -> connect to a
+    device with shots: they all come in. "Leave them": nothing offered.
+28. Check every 0.5 / try again every 5: saved (reopen); 0 becomes the
+    shortest allowed (0.1 / 1).
+29. Status block (state, address, device, camera, battery, counts, last
+    heard) and Device messages; Copy Report as in 23.
+30. With Wireless Mode off the tab still shows the last device.
+TIMELAPSE TAB
+31. Interval 15 + Return: the TIMELAPSE pane shows 15 s.
+32. Save timelapses in: Choose... / Same as Snap.
+33. Export format / frame rate / size / shape / deflicker: REVIEW &
+    EXPORT opens with them.
+KEYS TAB
+34. Shoot -> Change -> press S: S shoots, Space does nothing. Press Esc
+    while capturing: cancels. Try a key another action uses: refused
+    with a message. Back to Snap's Keys: Space shoots again.
+35. Cmd shortcuts (Cmd-Q, Cmd-,) unchanged.
+
+FROM 5.5 -- TETHERGALLERY / INSTATETHER
+36. Type 192.168.8.1:8000, Connect: "Connected", TetherGallery, camera.
+37. Each shot appears in Snap about as fast as on the iPad, full size.
+38. Device off and on again: reconnects, missed shots come in, no
+    duplicates.
+39. Log (Snap menu > Show Log): no file names in the [wireless] lines.
+
+FROM 5.3 -- TIMELAPSE MODE
+40. T (or TIMELAPSE in the toolbar): the TIMELAPSE pane appears on the
+    right of the photo; the photo, HUD, focus check window and warnings
+    move left of it. T again: gone, Snap exactly as before.
+41. With TimeLapse Mode OFF: shoot, bracket, live view, SAVE TO, new
+    session, reference, overlay all as in 5.2.
+42. TEST SHOT: an ordinary Snap shot (filmstrip, Snap session folder);
+    the pane then says "Shortest for this camera: N s (measured)".
+43. INTERVAL 10 SEC; try 0.5: "Too short" in amber; START refuses with
+    the reason.
+44. WORK IT OUT FOR ME: 30 SEC video, 24 FPS, 2 HOURS -> "A frame every
+    10 s -> 720 frames ..."; USE THESE SETTINGS fills interval + stop.
+45. SCHEDULE: each START / STOP choice shows its box; type 06:00 or
+    2026-12-08 06:00 and press Return. Only shoot during set hours: add /
+    remove windows, day buttons, summary line updates.
+46. Folder: CHOOSE..., SAME AS SNAP, a name; the line below shows the
+    folder name a timelapse will get.
+47. START TIMELAPSE: countdown ring, frames arrive in the photo view and
+    filmstrip, TL_000001... in "Snap TimeLapse <date> - <name>".
+    Try with SAVE TO COMPUTER, CARD and BOTH.
+48. While it runs: SHOOT / Space, BRACKET fire, LIVE VIEW, SAVE TO, START
+    NEW SESSION each give a message and do nothing. Change ISO in the
+    camera panel: "waiting for the frame in progress", then set.
+49. Change the interval while running: APPLY appears; the next frame
+    follows the new spacing.
+50. PAUSE: SHOOT works again (shot goes to Snap's session); RESUME; STOP
+    asks first.
+51. Stop after 5 frames: it finishes by itself.
+52. Start at a set time 2 minutes ahead: "Armed", countdown to start.
+53. Shooting hours that exclude now: "Waiting", camera idle.
+54. Quit Snap while a timelapse runs: the quit question mentions it.
+    Reopen: "Carry on with the timelapse?" RESUME / Cancel.
+55. Force-quit Snap while it runs (Activity Monitor): reopen; the same
+    question, and without an answer it carries on by itself.
+56. REVIEW & EXPORT: newest timelapse opens and plays (Space, Left/Right,
+    scrub bar, Loop). KEEP 2ND / 3RD..., range with START HERE / END HERE
+    (I / O), "Aim for a video length" with and without Exact length.
+57. Export H.264 HD, ProRes 422 HQ, H.265 4K, crop 16:9 (TOP...BOTTOM
+    slider), deflicker, JPEG sequence (+ RAW files): progress, CANCEL,
+    SHOW IN FINDER; files in the timelapse's "Exports" folder play.
+58. IMPORT PHOTOS SHOT BY THE CAMERA...: a card's DCIM folder; photos in
+    time order; export from it.
+59. Settings > APPEARANCE: colours / font / size also change the pane and the
+    review window.
+60. Log (Snap menu > Show Log): no folder or file names in the TimeLapse
+    lines.
+
+FROM 5.2 -- BRACKET (camera in M mode first)
+61. Click BRACKET: its panel opens above the toolbar; it stays open while
+    the pointer is on it; X, Esc or BRACKET again closes it.
+62. Choose 5 shots, 1 EV, SHUTTER SPEED, order 0 - +. SHOOT BRACKET NOW:
+    5 shots at e.g. 1/125, 1/250, 1/60, 1/500, 1/30 (readout shows each),
+    then the shutter speed is back where it was (camera and panel).
+63. Tick "On": SHOOT reads "SHOOT x5"; SHOOT and Space fire the bracket.
+    B turns it off/on. Settings remembered after reopening.
+64. Order - 0 +: darkest to brightest.
+65. Camera in A mode: EXP. COMP. brackets work; SHUTTER SPEED gives a
+    plain message instead of shooting.
+66. 9 shots x 3 EV from 1/4000: refused with a message, nothing fired.
+67. Long shutter (e.g. 1/2 to 2"): each shot finishes before the next.
+
+REFERENCE
+68. REFERENCE: window splits; with a shot on screen it becomes the
+    reference straight away.
+69. New shots arrive on the other half; zoom, browse, focus check, AF
+    boxes and the overlay all work on that half.
+70. Live view fills only the shots' half; its bar stays on that half.
+71. P pins the shot on screen; right-click a thumbnail > Use as Reference;
+    drop a JPEG/PNG from Finder on the reference half; CHOOSE...
+72. Drag the bar between the halves; double-click it = half and half.
+    SWAP SIDES. All remembered after reopening.
+73. Double-click the reference: 100% at that spot; drag / scroll around;
+    double-click: fit again.
+74. Panels sliding in over either half don't hide the reference's buttons
+    for good (they come back when the panel goes).
+75. A drop OUTSIDE the reference half still sets the overlay.
+
+WARNINGS
+76. Battery 20% or less: red-outlined battery with % fading in and out,
+    bottom right of the shots' area; gone when a charged battery is in.
+77. Card with 50 shots or fewer left (or under 5% free): red card badge
+    with "N left". SAVE TO COMPUTER: no card badge.
+78. Hovering the badges shows details.
+
+QUICK RE-CHECK
+79. Shoot, browse, zoom, stars, RAW view, SAVE TO, ALL CAMERA SETTINGS,
+    OVERLAY, QUIT (clean shutdown).

@@ -1,0 +1,409 @@
+<html>
+<head>
+<title>TetherGallery</title>
+<meta name="viewport" content="width=device-width,height=device-height,user-scalable=no,initial-scale=1,maximum-scale=1" />
+<link rel="stylesheet" type="text/css" href="resources/style.css">
+<script src="resources/jquery-3.5.1.min.js"></script> <!-- jquery file is local -->
+<script type="text/javascript" src="resources/hammer.js"></script>
+<script type="text/javascript" src="resources/jquery.hammer.js"></script>
+<script src="resources/jquery.hotkeys.js"></script>
+<script>
+
+function send_command(cmd, filename, currentIndex){
+    if (filename !== "" ) {senddata = {"command":cmd, "file":filename}}
+    else {senddata = {command: cmd}}
+    $.ajax({
+    type: "GET",
+    url: "cgi-bin/do_commands.py",
+    data: senddata
+}).done(function( o ) {
+    console.log(o)
+    if ( o == "toggle_off\n" ) {
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('class', 'thumbnailbox')
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('like', 'neutral')
+    }
+});
+}
+
+send_command('reload')
+
+$(document).ready(function () {
+
+    get_initial_images()
+    is_camera()
+
+    $('.filmstrip').on('click', '.thumbnailclick', function() {
+    	$('.thumbnailimagesSelected').attr('class', 'thumbnailimages')
+        var thisUrl = $(this).attr('img_path')
+        var indexSet = $(this).attr('indexNumber')
+        var pvcaptiondata = $(this).attr('alt')
+        $('.bigimagecontainer img').attr('src', thisUrl)
+        $('.bigimagecontainer').attr('id', indexSet)
+        $('.pvcaption').html(pvcaptiondata);
+        $(this).find('img').attr('class', 'thumbnailimagesSelected')
+    })
+
+    // Auto Advance toggle button:
+    $('body').on('click', '.autoAdvance', function() {
+        autoAdvance = !autoAdvance
+        if (autoAdvance == true) {
+            $('.autoAdvance div').attr('class', 'buttonsactive')
+        } else {
+            $('.autoAdvance div').attr('class', 'buttons')
+        }
+    });
+
+    // Like toggle button:
+    $('body').on('click', '.likebtn', function() {
+        like();
+    });
+
+    function like() {
+        var currentIndex = $('.bigimagecontainer').attr('id');
+        var fname = $('.pvcaption').html();
+        send_command("like_add", fname, currentIndex)
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('class', 'thumbnailbox like')
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('like', 'like')
+    }
+
+    // Reject toggle button:
+    $('body').on('click', '.rejectbtn', function() {
+        reject();      
+    });
+
+    function reject() {
+        var currentIndex = $('.bigimagecontainer').attr('id');
+        var fname = $('.pvcaption').html();
+        send_command("reject_add", fname, currentIndex)
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('class', 'thumbnailbox reject')
+        $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('like', 'reject')
+    }
+
+    // function neutral(currentIndex) {
+    //     console.log("neutral fn running");
+    //     $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('class', 'thumbnailbox')
+    //     $('.thumbnailbox[indexNumber="'+currentIndex+'"]').attr('like', 'neutral')
+    // }
+
+    // Detecting arrow keys to go next and previous images
+    $('body').on('click', '.NextLink', function() {goToNext()});
+    $('body').on('click', '.PrevLink', function() {goToPrev()});
+    document.onkeydown = function() {
+    	switch (window.event.keyCode) {
+    		case 37:
+    		goToPrev();
+    		break;
+    		case 38:
+    		goToNext();
+    		break;
+    		case 39:
+    		goToNext();
+    		break;
+    		case 40:
+    		goToPrev();
+    		break;
+    	}
+    };
+
+    // the "scroll to top" animation
+    $('.topclick').click(function() {
+    	$('.filmstriporientationfix').animate({scrollTop:0}, 500);
+    	return false;
+    });
+
+    // the "scroll to top" button appearing
+	$("#filmstriporientationfix").scroll(function() {
+		var currentscroll = $("#filmstriporientationfix").scrollTop();
+		if (currentscroll > 100) {
+			$('.top').fadeIn();
+		} else {
+			$('.top').fadeOut();
+		}
+	});
+
+    var img = "images/_0000.png";
+    var imgthumb = img;
+    var alt = img;
+    var imgid = 0;
+    var prev = 0;
+    var next = 1;
+
+    // if the previewcontainer is empty, put in the placeholder image
+    if ($('#previewcontainer').html() == "") {
+        console.log("populating pw")
+        showBigImgContainer("resources/camera.png", "resources/camera.png", "No Images Yet", "0", "0", "1");
+        hammerIt(document.getElementById("pinch-zoom-image-id"));
+    }
+
+});
+
+var autoAdvance = false;
+var like = false;
+var likes = [];
+var reject = false;
+var rejecs = [];
+var camera = "nocamera";
+var last_index = "";
+var id_global;
+
+// load every image that's already in the folder
+function get_initial_images(){
+    $.ajax({
+    type: "GET",
+    url: "cgi-bin/get_images.py"
+    }).done(function( o ) {
+        if (o == "") {
+            get_images();
+        } else {
+            var id = $(o).attr('indexNumber')
+            id_global = id
+            var fname = $(o).attr('fname')
+            var prev = id - 1
+            $('#filmstrip').html(o);
+            $('.thumbnailclick[indexNumber="'+prev+'"]').attr('nextIndex', id);
+            // if ( $(o).attr('like') == "like" ) {
+            //     console.log(fname + " is a like");
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('class', 'thumbnailbox like')
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('like', 'like')
+            // }
+            // if ( $(o).attr('like') == "reject" ) {
+            //     console.log(fname + " is a reject");
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('class', 'thumbnailbox reject')
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('like', 'reject')
+            // }
+            // if ( $(o).attr('like') == "neutral" ) {
+            //     console.log(fname + " is a reject");
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('class', 'thumbnailbox')
+            //     $('.thumbnailbox[indexNumber="'+id+'"]').attr('like', 'neutral')
+            // }
+            get_images();
+        }
+    });
+}
+
+// infinite loop to check for new images
+function get_images(){
+    $.ajax({
+    type: "GET",
+    url: "cgi-bin/get_images.py",
+    data: { id: id_global}
+    }).done(function( o ) {
+        if (o == "") {
+            setTimeout(get_images, 250);
+        } else {
+            var id = $(o).attr('indexNumber')
+            id_global = id
+            var fname = $(o).attr('fname')
+            var prev = id - 1
+            console.log(fname)
+            console.log(id)
+            $('#filmstrip').prepend(o);
+            $('.thumbnailclick[indexNumber="'+prev+'"]').attr('nextIndex', id);
+            if (autoAdvance == true) {
+                $('.bigimagecontainer img').attr('src', 'images/' + fname)
+                $('.thumbnailimagesSelected').attr('class', 'thumbnailimages')
+                $('.thumbnailclick[indexNumber="'+id+'"]').find('img').attr('class', 'thumbnailimagesSelected')
+                $('.bigimagecontainer').attr('id', id)
+                $('.pvcaption').html(fname);
+            }
+            get_images();
+        }
+    });
+}
+
+// infinite loop to check if the camera is connected
+// gphoto2 hook script creates a file named "camera"
+// when the connection is established, and deletes it
+// when the camera disconnects.
+function is_camera() {
+	$.ajax({
+    type: "GET",
+    url: "cgi-bin/do_commands.py",
+    data: { command: 'camera'}
+	}).done(function( o ) {
+	    if (o == "nocamera\n") {
+	    	console.log(o)
+	        $('.nocamera').attr('class', 'nocamera');
+	        $('.yescamera').attr('class', 'yescamera hide');
+	    } else {
+	    	camera = o
+	        $('.nocamera').attr('class', 'nocamera hide');
+	        $('.yescamera').attr('class', 'yescamera');
+	        $('.yescamera').html('&nbsp;&nbsp;' + camera);
+	    }
+    }).done(setTimeout(is_camera, 1000));
+}
+
+function showBigImgContainer(img, imgthumb, alt, imgid, prev, next) {
+    $('#previewcontainer').html($('<div id="' + imgid + '" class="bigimagecontainer pinch-zoom-container"><img id="pinch-zoom-image-id" src="' + img + '" class="bigimage pinch-zoom-image"><br><div id="nav" class="nav"><div class="navleft"><a id="PrevLink' + imgid + '" class="thumbnailclick PrevLink" href="#' + prev + '"><div class="buttons buttonprev"> </div></a> <a id="autoAdvance" class="autoAdvance" href="#"><div class="buttons" style="float:right; margin-right:5%;">Auto</div></a> <a href="http://192.168.8.1:8000" target="_blank"><div class="buttons hide" style="float:right; margin-right:5%;">Config</div></a></div> <div id="pvcaption" class="pvcaption"></div> <div class="navright"> <a class="likebtn" href="#"><div class="buttons" style="float:left; margin-left:5%;">Like</div></a> <a class="rejectbtn" href="#"><div class="buttons" style="float:left; margin-left:5%;">Reject</div></a> <a id="NextLink' + imgid + '" class="thumbnailclick NextLink" href="#' + next + '"><div class="buttons buttonnext"> </div></a></div></div></div>'));
+}
+
+// go to next function: ##########################################################################################
+function goToNext () {
+    $('.thumbnailimagesSelected').attr('class', 'thumbnailimages')
+    var currentIndex = $('.bigimagecontainer').attr('id')
+    var nextIndex = $('.thumbnailclick[indexNumber="'+currentIndex+'"]').attr('nextIndex');
+    var nextUrl = $('.thumbnailclick[indexNumber="'+nextIndex+'"]').attr('img_path');
+    $('.bigimagecontainer img').attr('src', nextUrl)
+    $('.bigimagecontainer').attr('id', nextIndex)
+    var pvcaptiondata = $('.thumbnailclick[indexNumber="'+nextIndex+'"]').attr('alt');
+    $('.pvcaption').html(pvcaptiondata);
+    $('.thumbnailclick[indexNumber="'+nextIndex+'"]').find('img').attr('class', 'thumbnailimagesSelected')
+};
+
+// go to previous function: ######################################################################################
+function goToPrev () {
+    $('.thumbnailimagesSelected').attr('class', 'thumbnailimages')
+    var currentIndex = $('.bigimagecontainer').attr('id')
+    var prevIndex = $('.thumbnailclick[indexNumber="'+currentIndex+'"]').attr('prevIndex');
+    var prevUrl = $('.thumbnailclick[indexNumber="'+prevIndex+'"]').attr('img_path');
+    $('.bigimagecontainer img').attr('src', prevUrl)
+    $('.bigimagecontainer').attr('id', prevIndex)
+    var pvcaptiondata = $('.thumbnailclick[indexNumber="'+prevIndex+'"]').attr('alt');
+    $('.pvcaption').html(pvcaptiondata);
+    $('.thumbnailclick[indexNumber="'+prevIndex+'"]').find('img').attr('class', 'thumbnailimagesSelected')
+};
+
+// the pinch zoom swipe stuff from hammer.js: ####################################################################
+function hammerIt(elm) {
+    hammertime = new Hammer(elm, {});
+    hammertime.get('pinch').set({
+        enable: true
+    });
+    var posX = 0,
+        posY = 0,
+        scale = 1,
+        last_scale = 1,
+        last_posX = 0,
+        last_posY = 0,
+        max_pos_x = 0,
+        max_pos_y = 0,
+        transform = "",
+        el = elm;
+
+    hammertime.on('doubletap pan pinch panend pinchend swipeleft swiperight', function(ev) {
+        if (ev.type == "doubletap") {
+            transform =
+                "translate3d(0, 0, 0) " +
+                "scale3d(2, 2, 1) ";
+            scale = 2;
+            last_scale = 2;
+            try {
+                if (window.getComputedStyle(el, null).getPropertyValue('-webkit-transform').toString() != "matrix(1, 0, 0, 1, 0, 0)") {
+                    transform =
+                        "translate3d(0, 0, 0) " +
+                        "scale3d(1, 1, 1) ";
+                    scale = 1;
+                    last_scale = 1;
+                }
+            } catch (err) {}
+            el.style.webkitTransform = transform;
+            transform = "";
+        }
+
+        //pan    
+        if (scale != 1) {
+            posX = last_posX + ev.deltaX;
+            posY = last_posY + ev.deltaY;
+            max_pos_x = Math.ceil((scale - 1) * el.clientWidth / 2);
+            max_pos_y = Math.ceil((scale - 1) * el.clientHeight / 2);
+            if (posX > max_pos_x) {
+                posX = max_pos_x;
+            }
+            if (posX < -max_pos_x) {
+                posX = -max_pos_x;
+            }
+            if (posY > max_pos_y) {
+                posY = max_pos_y;
+            }
+            if (posY < -max_pos_y) {
+                posY = -max_pos_y;
+            }
+        }
+
+        //pinch
+        if (ev.type == "pinch") {
+            //scale = Math.max(.999, Math.min(last_scale * (ev.scale), 4));
+            scale = Math.max(1, Math.min(last_scale * (ev.scale), 4));
+        }
+        if(ev.type == "pinchend"){last_scale = scale;}
+
+        //panend
+        if(ev.type == "panend"){
+            last_posX = posX < max_pos_x ? posX : max_pos_x;
+            last_posY = posY < max_pos_y ? posY : max_pos_y;
+        }
+        if (scale != 1) {
+            transform =
+                "translate3d(" + posX + "px," + posY + "px, 0) " +
+                "scale3d(" + scale + ", " + scale + ", 1)";
+        }
+        if (scale == 1) {
+            transform =
+                "translate3d(0, 0, 0) ";
+            if (ev.type == "swipeleft") {
+                goToNext();
+            }
+            if (ev.type == "swiperight") {
+                goToPrev();
+            }
+        }
+        if (transform) {
+            el.style.webkitTransform = transform;
+        }
+    });
+}
+
+$(function() {
+    var cH = $('#crosshair-h'),
+        cV = $('#crosshair-v');
+
+        $(document).on('mousemove',function(e){
+            cH.css('top',e.pageY);
+            cV.css('left',e.pageX);
+        });
+});
+
+function showcross() {
+    $('#crosshair-h').attr('class', 'hair')
+    $('#crosshair-v').attr('class', 'hair')
+}
+function hidecross() {
+    $('#crosshair-h').attr('class', 'hide')
+    $('#crosshair-v').attr('class', 'hide')
+}
+
+var x = false;
+
+$(window).bind('keydown.ctrl_x keydown.meta_x', function(event) {
+    event.preventDefault();
+    if (!x){
+        showcross();
+        x = true;
+    }
+    else {
+        hidecross();
+        x = false;
+    }
+});
+
+$(window).bind('keydown.ctrl_u keydown.meta_u', function(event) {
+    send_command('clear')
+});
+
+</script>
+</head>
+
+<body style="padding: 0px; margin: 0px; background-color:#000;">
+    <div id="nocamera" class="nocamera">Please wait... Camera connecting</div>
+    <div id="yescamera" class="yescamera"></div>
+    <a class="topclick" href="#"><div id="top" class="top">^^^</div></a>
+<div id="filmstriporientationfix" class="filmstriporientationfix">
+<div id="filmstrip" class="filmstrip"></div>
+</div>
+<div id="previewcontainer" class="previewcontainer"></div>
+<div id="debug" style="color:#ccc;"></div>
+<div id="crosshair-v" class="hide"></div>
+<div id="crosshair-h" class="hide"></div>
+</body>
+</html>

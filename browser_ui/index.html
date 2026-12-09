@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snap</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The photo fills the whole window. Everything else floats over it. -->
+  <div id="stage">
+    <img id="preview-image" alt="" draggable="false">
+    <img id="preview-hires" alt="" draggable="false">
+    <div id="af-overlay"></div>
+    <div id="empty-state">No photo yet. Press <kbd>Space</kbd> or click Shoot.</div>
+  </div>
+
+  <!-- Live view (L): the camera's live picture over the photo area -->
+  <div id="liveview" class="hidden">
+    <img id="lv-img" alt="" draggable="false">
+    <div id="lv-grid" class="hidden"></div>
+    <div id="lv-af" class="hidden"></div>
+    <div id="lv-wait">Starting live view…</div>
+    <div id="lv-bar">
+      <span id="lv-badge">● LIVE</span>
+      <span id="lv-fps"></span>
+      <button id="lv-af-btn" class="mini-btn" title="Autofocus now, at the camera's focus point (A)">AF</button>
+      <button id="lv-afclick-btn" class="mini-btn" title="On: clicking the picture moves the focus point AND focuses there. Off: clicking only moves the focus point (then A / AF focuses).">AF ON CLICK</button>
+      <span id="lv-zoom" class="seg hidden" role="group" aria-label="Live view zoom" title="Magnify around the camera's focus point (Z steps through)"></span>
+      <button id="lv-grid-btn" class="mini-btn" title="Rule-of-thirds grid (G)">GRID</button>
+      <button id="lv-off-btn" class="mini-btn" title="Turn live view off (L)">LIVE VIEW OFF</button>
+    </div>
+    <div id="lv-last" class="hidden" title="Latest shot — click to look at it">
+      <img id="lv-last-img" alt="">
+      <span id="lv-last-name"></span>
+    </div>
+  </div>
+  <button id="lv-back-btn" class="hidden" title="Back to the live picture (L)">● BACK TO LIVE VIEW</button>
+
+  <!-- Always-visible minimal readout (connection dot, messages, zoom level) -->
+  <div id="hud">
+    <span id="hud-dot" class="dot disconnected"></span>
+    <span id="capture-state"></span>
+    <span id="raw-pending"></span>
+    <span id="transfer-status"></span>
+    <span id="last-error"></span>
+    <span id="zoom-badge" class="hidden"></span>
+    <span id="src-badge" class="hidden"></span>
+  </div>
+
+  <!-- Focus checker: the camera's AF point at 100%. Drag the title bar to move it,
+       drag the corner to resize, double-click the title bar to snap it back. -->
+  <div id="loupe" class="hidden">
+    <div id="loupe-header" title="Drag to move · double-click to snap back to the corner">
+      <span id="loupe-title">Focus</span>
+      <span id="loupe-label"></span>
+      <span class="spacer"></span>
+      <button class="loupe-zoom active" data-zoom="1" title="Show the focus point at 100%">100%</button>
+      <button class="loupe-zoom" data-zoom="2" title="Show the focus point at 200%">200%</button>
+      <button id="loupe-close" title="Hide the focus checker (C)">&times;</button>
+    </div>
+    <div id="loupe-view">
+      <div id="loupe-box"></div>
+      <div id="loupe-msg"></div>
+    </div>
+  </div>
+
+
+  <!-- TOP: connection status -->
+  <div id="top-panel" class="panel">
+    <span id="status-dot" class="dot disconnected"></span>
+    <span id="status-text">Connecting to camera service…</span>
+    <span id="model-text"></span>
+    <span id="battery-text"></span>
+    <span id="session-text" title="Folder new photos are saved into"></span>
+    <span id="version-text"></span>
+    <span id="timing-text" title="Where the time went for the last shot"></span>
+    <span class="spacer"></span>
+    <button id="retry-btn" class="mini-btn hidden" title="Try copying the files that failed again">RETRY</button>
+    <button id="fullscreen-btn" class="mini-btn" title="Full screen (F)">FULL SCREEN</button>
+    <button class="mini-btn pin-btn" data-panel="top" title="Keep this bar visible">PIN</button>
+    <button id="quit-btn" class="mini-btn" title="Quit Snap (closes the camera connection properly)">QUIT</button>
+  </div>
+
+  <!-- LEFT: camera settings -->
+  <div id="left-panel" class="panel">
+    <div id="settings-panel-header">
+      <span>Camera Settings</span>
+      <span class="header-actions">
+        <button id="settings-refresh-btn" class="mini-btn" title="Re-read settings from the camera">REFRESH</button>
+        <button class="mini-btn pin-btn" data-panel="left" title="Keep this panel visible">PIN</button>
+      </span>
+    </div>
+    <div id="settings-list"></div>
+  </div>
+
+  <!-- RIGHT: the filmstrip, when "MOVE TO RIGHT" is chosen (app.js moves #filmstrip here) -->
+  <div id="right-panel" class="panel">
+    <div id="right-panel-header">
+      <span>Filmstrip</span>
+      <span class="header-actions">
+        <button class="mini-btn pin-btn" data-panel="right" title="Keep the filmstrip visible">PIN</button>
+      </span>
+    </div>
+  </div>
+
+  <!-- BOTTOM: filmstrip + controls -->
+  <div id="bottom-panel" class="panel">
+    <div id="filmstrip">
+      <div id="filmstrip-filters">
+        <button class="filter-btn active" data-min="0">All</button>
+        <button class="filter-btn" data-min="1">&#9733;1+</button>
+        <button class="filter-btn" data-min="2">&#9733;2+</button>
+        <button class="filter-btn" data-min="3">&#9733;3+</button>
+        <button class="filter-btn" data-min="4">&#9733;4</button>
+        <span class="spacer"></span>
+        <button id="strip-side-btn" class="mini-btn" title="Show the filmstrip as a panel on the right instead of along the bottom">MOVE TO RIGHT</button>
+        <button id="new-session-btn" class="mini-btn" title="Clear the filmstrip and save new photos into a new session folder">START NEW SESSION</button>
+      </div>
+      <div id="filmstrip-track"></div>
+    </div>
+    <div id="controls">
+      <button id="shoot-btn">SHOOT</button>
+      <button id="lv-btn" class="toggle-btn" title="Live view: the camera's live picture on screen (L)">LIVE VIEW</button>
+      <button id="settings-btn">SETTINGS</button>
+      <button id="focus-btn" class="toggle-btn" title="Show where the camera focused, at 100% (C)">FOCUS CHECK</button>
+      <div id="dest-group" class="seg" role="group" aria-label="Save to">
+        <span class="seg-label">SAVE TO</span>
+        <button data-dest="card" title="CARD: the camera saves to its card. The app shows each shot and keeps a copy of the JPEG; the RAW files stay on the card (fastest while shooting).">CARD</button>
+        <button data-dest="computer" title="COMPUTER: straight from the camera's memory to the computer; nothing is saved on the card and no card is needed. The computer holds the only copy.">COMPUTER</button>
+        <button data-dest="both" title="BOTH: saved on the card AND copied to the computer, RAW files included.">BOTH</button>
+      </div>
+      <button id="rated-copy-btn" class="toggle-btn" title="Copy the RAW files of the shots you've rated (and only those) from the card to the computer, next to their JPEGs, with their stars. Works in any SAVE TO mode. Also happens by itself when you quit or start a new session.">COPY RATED RAWS</button>
+      <button id="raw-btn" class="toggle-btn" title="Show the RAW file instead of the camera's JPEG — slower, a few seconds per shot (R)">RAW VIEW</button>
+      <label class="check-label">
+        <input type="checkbox" id="auto-show-toggle" checked>
+        Auto-show new captures
+      </label>
+      <span class="spacer"></span>
+      <span id="hint">Double-click photo: 100% &rarr; 200% &rarr; fit &nbsp;|&nbsp; &larr; &rarr; browse (keeps zoom) &nbsp;|&nbsp; 1-4 rate, 0 clear &nbsp;|&nbsp; C focus check &nbsp;|&nbsp; L live view (click: focus point, A focus, Z zoom, G grid) &nbsp;|&nbsp; R RAW view &nbsp;|&nbsp; F full screen</span>
+      <button class="mini-btn pin-btn" data-panel="bottom" title="Keep this panel visible">PIN</button>
+    </div>
+  </div>
+
+  <!-- yes/no dialog -->
+  <div id="confirm" class="modal hidden">
+    <div class="modal-card">
+      <div id="confirm-title" class="modal-title"></div>
+      <div id="confirm-text" class="modal-text"></div>
+      <div class="modal-buttons">
+        <button id="confirm-cancel">Cancel</button>
+        <button id="confirm-ok" class="primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- shown while quitting -->
+  <div id="quit-overlay" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">Quitting Snap</div>
+      <div id="quit-text" class="modal-text"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
