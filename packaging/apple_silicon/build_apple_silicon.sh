@@ -115,6 +115,6 @@ rm -f "$DMG"
 hdiutil create -volname "Snap $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 hdiutil verify "$DMG" >/dev/null
 (cd "$DIST" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256" \
-    && ditto -c -k --keepParent "$(basename "$DMG")" "$(basename "$DMG" .dmg).zip")
+    && rm -f "$(basename "$DMG" .dmg).zip" && zip -q -0 -X "$(basename "$DMG" .dmg).zip" "$(basename "$DMG")")
 echo "$APP" > "$WORK/app_path"
 say "DONE: $(basename "$DMG") ($(du -h "$DMG" | cut -f1 | tr -d ' '))"
