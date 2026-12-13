@@ -5,7 +5,11 @@ set -u
 OUT="$1"; mkdir -p "$OUT/screens"
 APK=android/app/build/outputs/apk/release/app-release-unsigned.apk
 BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-"$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --ks-key-alias androiddebugkey \
+# a throwaway key, only for this test (the real APK is signed elsewhere)
+rm -f /tmp/smoke.jks
+keytool -genkeypair -keystore /tmp/smoke.jks -storetype PKCS12 -alias smoke -keyalg RSA -keysize 2048 -validity 2 \
+    -storepass smokepass -keypass smokepass -dname "CN=Snap smoke test" >/dev/null 2>&1 || exit 1
+"$BT/apksigner" sign --ks /tmp/smoke.jks --ks-pass pass:smokepass --ks-key-alias smoke \
     --out /tmp/release-test.apk "$APK" || exit 1
 adb uninstall app.snap.tether >/dev/null 2>&1
 adb install -r /tmp/release-test.apk || exit 1

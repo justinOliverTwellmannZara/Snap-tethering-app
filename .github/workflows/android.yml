@@ -61,7 +61,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
             mkdir -p check
+            adb logcat -c || true
             cd android && gradle --no-daemon connectedDebugAndroidTest > ../check/instrumented-test.txt 2>&1 || touch ../check/TEST_FAILED
+            adb logcat -d > check/logcat-test.txt || true
             adb pull /sdcard/Download/snaptest check/screens || true
             adb pull /sdcard/Pictures/Snap check/pictures || true
             bash packaging/tests/android_release_smoke.sh check || touch check/SMOKE_FAILED
