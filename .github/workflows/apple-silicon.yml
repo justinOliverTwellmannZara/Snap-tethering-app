@@ -5,6 +5,11 @@ name: Apple Silicon build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "android/**"
+      - ".github/workflows/android.yml"
+      - "packaging/tests/make_android_samples.py"
+      - "packaging/tests/android_*.sh"
   workflow_dispatch:
 
 permissions:

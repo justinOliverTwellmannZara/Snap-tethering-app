@@ -1,7 +1,7 @@
 """A stand-in TetherGallery device for tests, built from its page (index.html,
 the real one): GET cgi-bin/get_images.py[?id=N], images/<name>,
 cgi-bin/do_commands.py?command=camera|like_add|reject_add|clear|reload.
-Shots: drop a JPEG into <dir>/images, or POST /test/shoot?name=... (test hook).
+Shots: drop a JPEG into <dir>/images, or GET /test/shoot?name=...&from=... (test hook).
 The real device's exact snippet markup and toggle answers aren't known: the
 snippets here use the attributes its page reads (indexNumber, fname, like,
 img_path, alt, prevIndex)."""
@@ -70,6 +70,13 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
+        if u.path == "/test/shoot":          # test hook: "take" a shot (copy <dir>/samples/<from> in)
+            import shutil
+            name = os.path.basename(q.get("name", "DSC_9999.JPG"))
+            shutil.copyfile(ROOT / "samples" / os.path.basename(q.get("from", "sample.jpg")), IMAGES / (name + ".part"))
+            os.replace(IMAGES / (name + ".part"), IMAGES / name)
+            scan()
+            return self.send(b"ok\n", "text/plain")
         scan()
         if u.path in ("/", "/index.html"):
             return self.send((HERE / "index.html").read_bytes())
