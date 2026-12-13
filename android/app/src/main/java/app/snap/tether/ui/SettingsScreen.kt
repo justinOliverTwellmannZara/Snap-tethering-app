@@ -83,6 +83,9 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
     var address by remember { mutableStateOf(if (s.host.isEmpty()) "" else "${s.host}:${s.port}") }
     var copied by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun go(to: String) { keyboard?.hide(); focusManager.clearFocus(); app.wireless.connect(to) }
 
     Column(Modifier.fillMaxSize().background(C.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().height(64.dp).background(C.panel).padding(horizontal = 8.dp),
@@ -104,7 +107,7 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
                             value = address, onValueChange = { address = it }, singleLine = true,
                             label = { Text("Address") }, placeholder = { Text("192.168.8.1:8000") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { app.wireless.connect(address) }),
+                            keyboardActions = KeyboardActions(onGo = { go(address) }),
                             textStyle = TextStyle(fontSize = 18.sp, color = C.text),
                             modifier = Modifier.weight(1f).testTag("addressField"),
                         )
@@ -112,7 +115,7 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
                         if (st.state == "connected" || st.state == "connecting" || st.state == "waiting") {
                             BigButton("Disconnect", onClick = { app.wireless.disconnect() }, modifier = Modifier.testTag("disconnectBtn"))
                         } else {
-                            BigButton("Connect", primary = true, onClick = { app.wireless.connect(address) },
+                            BigButton("Connect", primary = true, onClick = { go(address) },
                                 modifier = Modifier.testTag("connectBtn"))
                         }
                     }
@@ -126,7 +129,7 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
                         Text("Recent devices", color = C.dim, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             s.recent.forEach { r ->
-                                BigButton(r, onClick = { address = r; app.wireless.connect(r) }, modifier = Modifier.testTag("recent_$r"))
+                                BigButton(r, onClick = { address = r; go(r) }, modifier = Modifier.testTag("recent_$r"))
                             }
                             BigButton("Forget these", onClick = { app.settings.update { it.copy(recent = emptyList()) } },
                                 modifier = Modifier.testTag("forgetRecent"))
@@ -312,10 +315,14 @@ private fun fmt(v: Double) = if (v == Math.floor(v)) v.toInt().toString() else v
 
 @Composable
 private fun TextRow(label: String, value: String, placeholder: String, tag: String, help: String? = null, onChange: (String) -> Unit) {
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     Column(Modifier.padding(top = 14.dp)) {
         OutlinedTextField(
             value = value, onValueChange = onChange, singleLine = true,
             label = { Text(label) }, placeholder = { Text(placeholder) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); focusManager.clearFocus() }),
             textStyle = TextStyle(fontSize = 18.sp, color = C.text),
             modifier = Modifier.fillMaxWidth().testTag(tag),
         )

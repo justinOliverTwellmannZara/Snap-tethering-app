@@ -303,6 +303,9 @@ private fun WirelessPane(
         mutableStateOf(if (settings.host.isEmpty()) "" else "${settings.host}:${settings.port}")
     }
     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun go() { keyboard?.hide(); focusManager.clearFocus(); app.wireless.connect(address) }
     Column(
         Modifier.width(300.dp).fillMaxHeight().background(C.panel)
             .border(BorderStroke(1.dp, C.border))
@@ -335,11 +338,11 @@ private fun WirelessPane(
                 value = address, onValueChange = { address = it }, singleLine = true,
                 label = { Text("Device address") }, placeholder = { Text("192.168.8.1:8000") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { app.wireless.connect(address) }),
+                keyboardActions = KeyboardActions(onGo = { go() }),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = C.text),
                 modifier = Modifier.fillMaxWidth().testTag("paneAddress"),
             )
-            BigButton("CONNECT", primary = true, onClick = { app.wireless.connect(address) },
+            BigButton("CONNECT", primary = true, onClick = { go() },
                 modifier = Modifier.fillMaxWidth().testTag("paneConnect"))
         }
         // the counts
