@@ -83,9 +83,8 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
     var address by remember { mutableStateOf(if (s.host.isEmpty()) "" else "${s.host}:${s.port}") }
     var copied by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    fun go(to: String) { keyboard?.hide(); focusManager.clearFocus(); app.wireless.connect(to) }
+    val hideKeyboard = rememberHideKeyboard()
+    fun go(to: String) { hideKeyboard(); app.wireless.connect(to) }
 
     Column(Modifier.fillMaxSize().background(C.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().height(64.dp).background(C.panel).padding(horizontal = 8.dp),
@@ -315,14 +314,13 @@ private fun fmt(v: Double) = if (v == Math.floor(v)) v.toInt().toString() else v
 
 @Composable
 private fun TextRow(label: String, value: String, placeholder: String, tag: String, help: String? = null, onChange: (String) -> Unit) {
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val hideKeyboard = rememberHideKeyboard()
     Column(Modifier.padding(top = 14.dp)) {
         OutlinedTextField(
             value = value, onValueChange = onChange, singleLine = true,
             label = { Text(label) }, placeholder = { Text(placeholder) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); focusManager.clearFocus() }),
+            keyboardActions = KeyboardActions(onDone = { hideKeyboard() }),
             textStyle = TextStyle(fontSize = 18.sp, color = C.text),
             modifier = Modifier.fillMaxWidth().testTag(tag),
         )

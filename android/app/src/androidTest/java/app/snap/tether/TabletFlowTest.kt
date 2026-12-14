@@ -112,6 +112,15 @@ class TabletFlowTest {
         return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()) }
     }
 
+    private fun keyboardUp(): Boolean {
+        var up = false
+        rule.activityRule.scenario.onActivity {
+            up = androidx.core.view.ViewCompat.getRootWindowInsets(it.window.decorView)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        return up
+    }
+
     private fun shots() = app.store.current.shots
     private fun current() = shots().firstOrNull { rule.onAllNodes(androidx.compose.ui.test.hasText(it.name)).fetchSemanticsNodes().isNotEmpty() }
     private fun bytesOf(uri: String) = inst.targetContext.contentResolver.openInputStream(Uri.parse(uri))!!.use { it.readBytes() }
@@ -130,6 +139,7 @@ class TabletFlowTest {
         tag("paneAddress").performTextInput(dev)
         tap("paneConnect")
         waitFor("connected") { app.wireless.state.value.state == "connected" }
+        waitFor("keyboard put away after CONNECT", 8000) { !keyboardUp() }
         waitFor("3 earlier shots offered") { app.wireless.state.value.earlier == 3 }
         assertEquals(0, shots().size)
         assertEquals(listOf(dev), app.settings.now.recent)
@@ -298,6 +308,7 @@ class TabletFlowTest {
         tag("paneAddress").performTextInput(dev)
         tap("paneConnect")
         waitFor("connected once more") { app.wireless.state.value.state == "connected" }
+        waitFor("keyboard put away again", 8000) { !keyboardUp() }
 
         // the tablet held upright: the same screen, turned (1200 x 2000)
         val wm = inst.uiAutomation

@@ -303,9 +303,8 @@ private fun WirelessPane(
         mutableStateOf(if (settings.host.isEmpty()) "" else "${settings.host}:${settings.port}")
     }
     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    fun go() { keyboard?.hide(); focusManager.clearFocus(); app.wireless.connect(address) }
+    val hideKeyboard = rememberHideKeyboard()
+    fun go() { hideKeyboard(); app.wireless.connect(address) }
     Column(
         Modifier.width(300.dp).fillMaxHeight().background(C.panel)
             .border(BorderStroke(1.dp, C.border))

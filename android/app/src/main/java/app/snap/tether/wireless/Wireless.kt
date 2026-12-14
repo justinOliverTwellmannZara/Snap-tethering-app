@@ -252,7 +252,7 @@ class Wireless(
     private suspend fun tgSession(id: Int, host: String, port: Int) {
         val items = TgParse.parseItems(String(http(host, port, "/cgi-bin/get_images.py", 10_000), Charsets.UTF_8))
         lock.withLock {
-            applyList(items)
+            applyList(items, reconnected = true)
             tgLast = items.keys.maxOrNull() ?: 0
             tgRelist = false
         }
@@ -284,7 +284,7 @@ class Wireless(
                             tgRelist = false
                             tgLast = all.keys.maxOrNull() ?: 0
                         }
-                        applyList(all)
+                        applyList(all, reconnected = false)
                     }
                     publishCounts()
                 }
@@ -319,7 +319,7 @@ class Wireless(
     /** A full list from the device. First time with this device: what's already there is
      *  offered (Settings: offer / bring in all / leave); after a drop-out: shots taken
      *  meanwhile come in. */
-    private fun applyList(items: Map<Int, TgItem>) {
+    private fun applyList(items: Map<Int, TgItem>, reconnected: Boolean) {
         val files = items.keys.sorted().map { items.getValue(it).name }
         for (it in items.values) pathFor[it.name] = it.path
         deviceFiles = ArrayList(files)
@@ -338,7 +338,10 @@ class Wireless(
             }
         } else {
             val missed = files.filter { it !in seen }
-            if (missed.isNotEmpty()) addLog("${missed.size} shots taken while disconnected — bringing them in")
+            // after a drop-out: shots taken meanwhile; otherwise just a shot the full list saw first
+            if (missed.isNotEmpty() && reconnected) addLog(
+                if (missed.size == 1) "1 shot taken while disconnected — bringing it in"
+                else "${missed.size} shots taken while disconnected — bringing them in")
             missed.forEach { seen.add(it); queueShot(it) }
         }
     }

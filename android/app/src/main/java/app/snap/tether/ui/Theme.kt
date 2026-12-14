@@ -28,6 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 
 object C {
     val bg = Color(0xFF1E1F23)
@@ -112,4 +117,19 @@ fun BigButton(
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
         modifier = modifier.padding(top = 18.dp, bottom = 8.dp))
+}
+
+/** Puts the on-screen keyboard away: Compose's way, plus Android's own (Android 11 needs both). */
+@Composable
+fun rememberHideKeyboard(): () -> Unit {
+    val view = LocalView.current
+    val kc = LocalSoftwareKeyboardController.current
+    val fm = LocalFocusManager.current
+    return remember(view, kc, fm) {
+        {
+            kc?.hide()
+            fm.clearFocus(force = true)
+            view.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
+        }
+    }
 }
