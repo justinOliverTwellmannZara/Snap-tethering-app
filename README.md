@@ -11,6 +11,15 @@ AppKit) over a Python camera engine (libgphoto2 through python-gphoto2).
 - **Wireless Mode**: receives shots from a Wi-Fi tethering device
   (TetherGallery or InstaTether pages) as if the camera were on a cable.
 
+## Snap for Android
+
+`android/` is Snap's Wireless Mode for Android tablets (Android 10 and newer):
+receives shots from a TetherGallery device, saves them to Pictures/Snap/<session>,
+stars written into each JPEG (XMP), a 100% focus check, a collapsible Wireless
+pane and big touch controls. Every push that changes it runs the unit tests and
+the whole tablet flow on Android 11 and 14 emulators against the stand-in device
+(`.github/workflows/android.yml`).
+
 ## Layout
 
 - `native_service/` the camera engine (Python 3.9+)
