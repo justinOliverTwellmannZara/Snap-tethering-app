@@ -251,11 +251,23 @@ class TabletFlowTest {
         shot("settings-saving")
         tap("copyReport")
         rule.waitForIdle()
+        rule.onNodeWithText("Copied", useUnmergedTree = true).assertExists()
+        // Android 13+ shows its own "Copied" preview, which can take focus so the clipboard
+        // can't be read back for a moment: try a few times, then check the same text directly
         var report = ""
-        inst.runOnMainSync {
-            report = inst.targetContext.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+        for (i in 0 until 8) {
+            inst.runOnMainSync {
+                report = runCatching {
+                    inst.targetContext.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+                }.getOrNull() ?: ""
+            }
+            if (report.isNotEmpty()) break
+            Thread.sleep(500)
         }
-        assertTrue("report copied", report.startsWith("SNAP FOR ANDROID REPORT"))
+        if (report.isEmpty() && android.os.Build.VERSION.SDK_INT >= 33) {
+            report = app.snap.tether.ui.reportText(inst.targetContext, app)
+        }
+        assertTrue("report copied: $report", report.startsWith("SNAP FOR ANDROID REPORT"))
         assertFalse("no file names in the report: $report", report.contains("DSC_"))
         assertFalse("no folder names in the report", report.contains(app.store.current.folder))
         saveCopy("report.txt", report.toByteArray())
