@@ -311,5 +311,13 @@ class TabletFlowTest {
         shell("wm size ${maxOf(w, h)}x${minOf(w, h)}")
         Thread.sleep(3000)
         shot("tablet-landscape-end")
+
+        // memory after the whole flow (the tablet has 4 GB in all)
+        System.gc(); Thread.sleep(1500)
+        val am = inst.targetContext.getSystemService(android.app.ActivityManager::class.java)
+        val mi = am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid()))[0]
+        val mb = mi.totalPss / 1024
+        saveCopy("memory.txt", "Snap's memory after the whole flow: $mb MB (Java ${mi.dalvikPss / 1024}, native ${mi.nativePss / 1024}, other ${mi.otherPss / 1024})\n".toByteArray())
+        assertTrue("memory $mb MB", mb < 450)
     }
 }

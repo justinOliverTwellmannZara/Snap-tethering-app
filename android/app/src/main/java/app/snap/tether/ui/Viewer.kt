@@ -92,8 +92,8 @@ private fun ShotPage(
     var scale by remember(shot.id) { mutableStateOf(1f) }
     var offset by remember(shot.id) { mutableStateOf(Offset.Zero) }
     LaunchedEffect(isCurrent) { if (!isCurrent) { scale = 1f; offset = Offset.Zero } }
-    val bmp by produceState<Bitmap?>(images.cachedScreen(shot.uri, box.width, box.height), shot.uri, box) {
-        if (box.width > 0) value = images.screen(shot.uri, box.width, box.height)
+    val bmp by produceState<Bitmap?>(images.cachedScreen(shot.uri), shot.uri) {
+        value = images.screen(shot.uri)
     }
     // the picture's rectangle in the box at scale 1
     fun fit(): Pair<Float, Float> {
@@ -168,8 +168,9 @@ private fun ShotPage(
 @Composable
 private fun FocusView(f: Focus, images: Images, onClose: () -> Unit) {
     var box by remember { mutableStateOf(IntSize.Zero) }
-    val crop by produceState<Pair<Bitmap, Rect>?>(null, f, box) {
-        if (box.width <= 0) return@produceState
+    val ready = box.width > 0
+    val crop by produceState<Pair<Bitmap, Rect>?>(null, f, ready) {
+        if (!ready) return@produceState
         val info = images.info(f.shot.uri) ?: return@produceState
         value = images.crop(f.shot.uri, info, f.fx, f.fy, (box.width * 2.2f).toInt(), (box.height * 2.2f).toInt())
     }

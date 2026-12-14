@@ -94,6 +94,7 @@ jobs:
             [ -f check/SMOKE_FAILED ] && echo "RELEASE BUILD SMOKE: FAILED" || echo "RELEASE BUILD SMOKE: PASSED"
             [ -f check/FILES_FAILED ] && echo "FILE CHECK: FAILED" || echo "FILE CHECK: PASSED"
             echo "screenshots: $(ls check/screens 2>/dev/null | grep -c png)"
+            cat check/screens/memory.txt 2>/dev/null || true
           } | tee check/summary.txt
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk "check/Snap-Android-$(cat android/VERSION)-unsigned.apk" || true
           find android/app/build/outputs/androidTest-results -name "*.xml" -exec cp {} check/ \; 2>/dev/null || true

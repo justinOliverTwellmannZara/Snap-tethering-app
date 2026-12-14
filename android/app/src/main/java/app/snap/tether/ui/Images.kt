@@ -12,6 +12,8 @@ import android.util.LruCache
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -19,34 +21,44 @@ import kotlin.math.roundToInt
 
 /** Bitmaps for the filmstrip (small), the viewer (screen size) and the 100% check (a crop). */
 class Images(private val ctx: Context) {
-    private val thumbs = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val thumbs = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
-    private val screens = object : LruCache<String, Bitmap>(96 * 1024 * 1024) {
+    private val screens = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+    /** Big JPEGs take a lot of memory while they decode: two at a time at most. */
+    private val decoding = Semaphore(2)
+
+    /** One size for every shot: the screen's longest side (a resize or an animation never decodes again). */
+    private val screenMax: Int
+        get() = ctx.resources.displayMetrics.let { max(it.widthPixels, it.heightPixels) }.coerceIn(800, 3000)
 
     fun cachedThumb(uri: String): Bitmap? = thumbs.get(uri)
-    fun cachedScreen(uri: String, w: Int, h: Int): Bitmap? = screens.get("$uri@${w}x$h")
+    fun cachedScreen(uri: String): Bitmap? = screens.get(uri)
 
-    suspend fun thumb(uri: String): Bitmap? = withContext(Dispatchers.IO) {
-        thumbs.get(uri) ?: runCatching {
-            ctx.contentResolver.loadThumbnail(Uri.parse(uri), Size(320, 320), null)
-        }.getOrNull()?.also { thumbs.put(uri, it) }
+    suspend fun thumb(uri: String): Bitmap? = thumbs.get(uri) ?: decoding.withPermit {
+        withContext(Dispatchers.IO) {
+            thumbs.get(uri) ?: runCatching {
+                ctx.contentResolver.loadThumbnail(Uri.parse(uri), Size(320, 320), null)
+            }.getOrNull()?.also { thumbs.put(uri, it) }
+        }
     }
 
-    /** The whole picture, upright, no bigger than needed for a w x h view. */
-    suspend fun screen(uri: String, w: Int, h: Int): Bitmap? = withContext(Dispatchers.IO) {
-        val key = "$uri@${w}x$h"
-        screens.get(key) ?: runCatching {
-            val src = ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uri))
-            ImageDecoder.decodeBitmap(src) { dec, info, _ ->
-                val iw = info.size.width; val ih = info.size.height
-                val s = min(1.0, max(w.toDouble() / iw, h.toDouble() / ih) * 1.25)   // a little extra for pinch
-                dec.setTargetSize(max(1, (iw * s).roundToInt()), max(1, (ih * s).roundToInt()))
-                dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        }.getOrNull()?.also { screens.put(key, it) }
+    /** The whole picture, upright, its longest side the screen's longest side. */
+    suspend fun screen(uri: String): Bitmap? = screens.get(uri) ?: decoding.withPermit {
+        withContext(Dispatchers.IO) {
+            screens.get(uri) ?: runCatching {
+                val m = screenMax
+                val src = ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uri))
+                ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+                    val iw = info.size.width; val ih = info.size.height
+                    val s = min(1.0, m.toDouble() / max(iw, ih))
+                    dec.setTargetSize(max(1, (iw * s).roundToInt()), max(1, (ih * s).roundToInt()))
+                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()?.also { screens.put(uri, it) }
+        }
     }
 
     /** Full-size dimensions as shown (upright). */
@@ -74,7 +86,7 @@ class Images(private val ctx: Context) {
      * in the shown picture (pixels).
      */
     suspend fun crop(uri: String, info: Info, fx: Float, fy: Float, w: Int, h: Int): Pair<Bitmap, Rect>? =
-        withContext(Dispatchers.IO) {
+        decoding.withPermit { withContext(Dispatchers.IO) {
             runCatching {
                 val sw = info.shownW; val sh = info.shownH
                 val cw = min(w, sw); val ch = min(h, sh)
@@ -89,9 +101,10 @@ class Images(private val ctx: Context) {
                 val deg = when (info.orientation) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
                 val up = if (deg == 0f) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height,
                     Matrix().apply { postRotate(deg) }, true)
+                if (up !== bmp) bmp.recycle()
                 up to shown
             }.getOrNull()
-        }
+        } }
 
     /** A rectangle of the upright picture -> the same pixels in the file's own layout. */
     private fun shownToRaw(r: Rect, i: Info): Rect = when (i.orientation) {
@@ -103,6 +116,6 @@ class Images(private val ctx: Context) {
 
     fun forget(uri: String) {
         thumbs.remove(uri)
-        screens.snapshot().keys.filter { it.startsWith("$uri@") }.forEach { screens.remove(it) }
+        screens.remove(uri)
     }
 }
