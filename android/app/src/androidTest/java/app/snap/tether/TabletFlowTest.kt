@@ -280,6 +280,11 @@ class TabletFlowTest {
         waitFor("disconnected again") { app.wireless.state.value.state == "off" }
         tag("topState").assertTextEquals("Not connected")              // no camera name left behind
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("D810", substring = true), true).fetchSemanticsNodes().isEmpty())
+        // settings were reset, so the address is gone: CONNECT with an empty box says so, then type it
+        tap("paneConnect")
+        waitFor("asks for the address") { app.wireless.state.value.message.startsWith("Type the device's address") }
+        shot("empty-address")
+        tag("paneAddress").performTextInput(dev)
         tap("paneConnect")
         waitFor("connected once more") { app.wireless.state.value.state == "connected" }
 
