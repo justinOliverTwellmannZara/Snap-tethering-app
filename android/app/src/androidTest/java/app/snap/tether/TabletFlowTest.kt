@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.snap.tether.store.Xmp
+import app.snap.tether.ui.reportText
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -265,7 +266,7 @@ class TabletFlowTest {
             Thread.sleep(500)
         }
         if (report.isEmpty() && android.os.Build.VERSION.SDK_INT >= 33) {
-            report = app.snap.tether.ui.reportText(inst.targetContext, app)
+            report = reportText(inst.targetContext, app)
         }
         assertTrue("report copied: $report", report.startsWith("SNAP FOR ANDROID REPORT"))
         assertFalse("no file names in the report: $report", report.contains("DSC_"))
