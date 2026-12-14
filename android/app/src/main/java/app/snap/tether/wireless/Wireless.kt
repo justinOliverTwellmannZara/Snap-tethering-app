@@ -116,7 +116,7 @@ class Wireless(
 
     fun disconnect() {
         stop()
-        set { it.copy(state = "off", message = "Not connected.") }
+        set { it.copy(state = "off", message = "Not connected.", camera = null) }
         addLog("Disconnected")
     }
 
@@ -195,7 +195,7 @@ class Wireless(
                 tgSession(id, host, port)              // returns when the device is lost
                 attempt = 0
                 if (id != runId) return
-                set { it.copy(state = "waiting", message = "Lost the device — trying again…") }
+                set { it.copy(state = "waiting", message = "Lost the device — trying again…", camera = null) }
                 addLog("Connection lost — reconnecting")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -204,7 +204,7 @@ class Wireless(
                 if (id != runId) return
                 val (why, short) = explain(e, host, port)
                 set {
-                    it.copy(state = if (attempt > 1 || it.received > 0) "waiting" else "error",
+                    it.copy(state = if (attempt > 1 || it.received > 0) "waiting" else "error", camera = null,
                         message = "$why Trying again every few seconds.")
                 }
                 if (attempt == 1 || short != lastKind) addLog("Can't reach the device ($short)")

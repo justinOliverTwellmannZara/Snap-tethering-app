@@ -192,7 +192,7 @@ private fun TopBar(st: WlState, folder: String, onFull: () -> Unit, onSettings: 
     ) {
         Dot(C.forState(st.state))
         Spacer(Modifier.width(10.dp))
-        Text(stateWord(st) + (st.camera?.let { "  ·  $it" } ?: ""), color = C.text, fontSize = 17.sp,
+        Text(stateWord(st) + (st.camera?.takeIf { st.state == "connected" }?.let { "  ·  $it" } ?: ""), color = C.text, fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("topState"))
         Spacer(Modifier.width(20.dp))
         Text(folder, color = C.dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

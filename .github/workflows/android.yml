@@ -20,6 +20,10 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]          # Android 11 (Lenovo Tab P11 Plus as shipped) and Android 14
     steps:
       - uses: actions/checkout@v4
 
@@ -53,7 +57,7 @@ jobs:
       - name: Tablet emulator test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_tablet
@@ -61,6 +65,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
             mkdir -p check
+            adb shell wm size 2000x1200
+            adb shell wm density 240
             adb logcat -c || true
             cd android && gradle --no-daemon connectedDebugAndroidTest > ../check/instrumented-test.txt 2>&1 || touch ../check/TEST_FAILED
             adb logcat -d > check/logcat-test.txt || true
@@ -79,7 +85,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "Snap for Android $(cat android/VERSION) -- $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "Snap for Android $(cat android/VERSION) on Android API ${{ matrix.api }}, screen 2000x1200 at 240 dpi -- $(date -u '+%Y-%m-%d %H:%M UTC')"
             for f in android/app/build/test-results/testDebugUnitTest/*.xml; do
               python3 -c "import sys,xml.etree.ElementTree as E; r=E.parse(sys.argv[1]).getroot(); print('unit tests:', r.get('tests'), 'run,', r.get('failures'), 'failed')" "$f"
             done
@@ -99,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="$(cat android/VERSION)"
-          gh release create "android-v$V.${{ github.run_number }}" android-check.zip check/summary.txt \
+          gh release create "android-v$V.${{ github.run_number }}-api${{ matrix.api }}" android-check.zip check/summary.txt \
             "check/Snap-Android-$V-unsigned.apk" --prerelease --target "${{ github.sha }}" \
-            --title "Snap for Android $V (check ${{ github.run_number }})" --notes "See summary.txt."
+            --title "Snap for Android $V (check ${{ github.run_number }}, Android API ${{ matrix.api }})" --notes "See summary.txt."
           [ ! -f check/TEST_FAILED ] && [ ! -f check/SMOKE_FAILED ] && [ ! -f check/FILES_FAILED ]

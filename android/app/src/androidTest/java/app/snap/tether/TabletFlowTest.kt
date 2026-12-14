@@ -2,7 +2,6 @@ package app.snap.tether
 
 import android.content.ClipboardManager
 import android.content.ContentValues
-import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
@@ -95,6 +94,11 @@ class TabletFlowTest {
         runCatching { n.performScrollTo() }
         n.performClick()
         rule.waitForIdle()
+    }
+
+    private fun shell(cmd: String): String {
+        val pfd = inst.uiAutomation.executeShellCommand(cmd)
+        return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { String(it.readBytes()) }
     }
 
     private fun shots() = app.store.current.shots
@@ -270,12 +274,25 @@ class TabletFlowTest {
         waitFor("settings reset") { app.settings.now.prefix.isEmpty() && app.settings.now.recent.isEmpty() && app.settings.now.pattern.startsWith("Snap Session") }
         tap("settingsBack")
 
-        // portrait tablet
-        rule.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-        Thread.sleep(2500)
+        // the camera name goes with the connection
+        tap("paneDisconnect")
+        waitFor("disconnected again") { app.wireless.state.value.state == "off" }
+        rule.onNodeWithText("Not connected", useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("D810", substring = true), true).fetchSemanticsNodes().isEmpty())
+        tap("paneConnect")
+        waitFor("connected once more") { app.wireless.state.value.state == "connected" }
+
+        // the tablet held upright: the same screen, turned (1200 x 2000)
+        val wm = inst.uiAutomation
+        val size = shell("wm size").substringAfterLast(":").trim()
+        val (w, h) = size.split("x").map { it.trim().toInt() }
+        shell("wm size ${minOf(w, h)}x${maxOf(w, h)}")
+        Thread.sleep(3000)
         shot("tablet-portrait")
-        rule.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        Thread.sleep(2000)
+        tag("wirelessPane").assertExists()
+        tag("star4").assertExists()
+        shell("wm size ${maxOf(w, h)}x${minOf(w, h)}")
+        Thread.sleep(3000)
         shot("tablet-landscape-end")
     }
 }
