@@ -14,8 +14,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -90,11 +91,20 @@ class TabletFlowTest {
 
     private fun tag(t: String): SemanticsNodeInteraction = rule.onNodeWithTag(t, useUnmergedTree = true)
 
+    /** A tap the way the app's own click handling gets it (works for controls scrolled out of view). */
     private fun tap(t: String) {
-        val n = tag(t)
-        runCatching { n.performScrollTo() }
-        n.performClick()
+        tag(t).performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
+    }
+
+    /** Scroll Settings with a finger until [t] is on screen. */
+    private fun swipeTo(t: String) {
+        for (i in 0 until 12) {
+            val vis = runCatching { tag(t).assertIsDisplayed(); true }.getOrDefault(false)
+            if (vis) return
+            tag("settingsScroll").performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + height * 0.35f) }
+            rule.waitForIdle()
+        }
     }
 
     private fun shell(cmd: String): String {
@@ -205,11 +215,11 @@ class TabletFlowTest {
         tap("settingsBtn")
         tag("settingsState").assertExists()
         shot("settings-top")
-        tag("prefixField").performScrollTo(); tag("prefixField").performTextInput("JOB")
+        swipeTo("prefixField"); tag("prefixField").performTextInput("JOB")
         waitFor("prefix kept") { app.settings.now.prefix == "JOB" }
         rule.onNodeWithText("Next shot: JOB_DSC_0001.JPG", substring = true, useUnmergedTree = true).assertExists()
-        tag("patternField").performScrollTo(); tag("patternField").performTextClearance(); tag("patternField").performTextInput("{job} {date}")
-        tag("jobField").performScrollTo(); tag("jobField").performTextInput("Gala")
+        swipeTo("patternField"); tag("patternField").performTextClearance(); tag("patternField").performTextInput("{job} {date}")
+        swipeTo("jobField"); tag("jobField").performTextInput("Gala")
         waitFor("pattern + job kept") { app.settings.now.pattern == "{job} {date}" && app.settings.now.job == "Gala" }
         rule.onNodeWithText("Next session: Gala 20", substring = true, useUnmergedTree = true).assertExists()
         tap("earlier_all"); assertEquals("all", app.settings.now.earlier)
@@ -227,6 +237,7 @@ class TabletFlowTest {
         tap("keepOnSwitch"); assertTrue(app.settings.now.keepScreenOn)
         tap("paneSwitch"); assertFalse(app.settings.now.paneOpen)
         tap("paneSwitch"); assertTrue(app.settings.now.paneOpen)
+        swipeTo("autoShowSwitch")
         shot("settings-saving")
         tap("copyReport")
         rule.waitForIdle()
@@ -238,7 +249,7 @@ class TabletFlowTest {
         assertFalse("no file names in the report: $report", report.contains("DSC_"))
         assertFalse("no folder names in the report", report.contains(app.store.current.folder))
         saveCopy("report.txt", report.toByteArray())
-        tag("copyReport").performScrollTo()
+        swipeTo("copyReport")
         shot("settings-messages")
         tap("settingsBack")
 
