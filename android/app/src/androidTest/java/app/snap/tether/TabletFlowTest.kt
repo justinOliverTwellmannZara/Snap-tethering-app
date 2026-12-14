@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -277,7 +278,7 @@ class TabletFlowTest {
         // the camera name goes with the connection
         tap("paneDisconnect")
         waitFor("disconnected again") { app.wireless.state.value.state == "off" }
-        rule.onNodeWithText("Not connected", useUnmergedTree = true).assertExists()
+        tag("topState").assertTextEquals("Not connected")              // no camera name left behind
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("D810", substring = true), true).fetchSemanticsNodes().isEmpty())
         tap("paneConnect")
         waitFor("connected once more") { app.wireless.state.value.state == "connected" }
