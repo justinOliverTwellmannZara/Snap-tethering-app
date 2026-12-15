@@ -168,7 +168,7 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
                 }
                 banner?.let { b ->
                     Box(
-                        Modifier.align(Alignment.TopCenter).padding(12.dp).widthIn(max = 640.dp)
+                        Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 640.dp)
                             .background(C.panel.copy(alpha = 0.95f), RoundedCornerShape(12.dp))
                             .border(BorderStroke(1.dp, C.warn), RoundedCornerShape(12.dp))
                             .clickable { banner = null }.padding(16.dp).testTag("banner"),

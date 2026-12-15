@@ -119,7 +119,7 @@ fun CameraPaneBody(app: SnapApp, onAllSettings: () -> Unit, onPick: (NikonSettin
                 Text(st.shotsLeft?.toString() ?: if (st.noCard) "No card" else "—",
                     color = if (st.noCard && st.saveTo != "tablet") C.warn else C.text, fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("camShotsLeft"))
-                Text(if (st.noCard) "Card" else "Shots left · ${st.freeText}", color = C.dim, fontSize = 13.sp, maxLines = 1,
+                Text(if (st.noCard) "Memory card" else "Shots left · ${st.freeText}", color = C.dim, fontSize = 13.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
         }
