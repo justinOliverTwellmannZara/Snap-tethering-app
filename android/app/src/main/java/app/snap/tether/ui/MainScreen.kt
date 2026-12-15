@@ -92,6 +92,7 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var bracketing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<NikonSettings.View?>(null) }
     val cam by app.tether.state.collectAsState()
 
@@ -148,6 +149,7 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Viewer(shots, pager, app.images, focus, onFocus = { focus = it },
                     onTap = { chrome = !chrome }, modifier = Modifier.fillMaxSize())
+                if (cam.live != "off") LiveViewPanel(app, Modifier.fillMaxSize())
                 if (chrome && !settings.paneOpen) {
                     // the pane's handle on the right edge
                     Box(
@@ -186,7 +188,7 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
         AnimatedVisibility(chrome && settings.paneOpen, enter = expandHorizontally(), exit = shrinkHorizontally()) {
             Pane(app, st, settings.paneTab, onClose = { app.settings.update { it.copy(paneOpen = false) } },
                 onNewSession = { confirmNew = true }, onSettings = { showSettings = true },
-                onAllSettings = { showAll = true }, onPick = { picking = it })
+                onAllSettings = { showAll = true }, onPick = { picking = it }, onBracket = { bracketing = true })
         }
     }
 
@@ -215,6 +217,7 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
             containerColor = C.panel,
         )
     }
+    if (bracketing) BracketDialog(app) { bracketing = false }
     picking?.let { p ->
         val fresh = cam.quick.firstOrNull { it.def.code == p.def.code } ?: p
         SettingPicker(app, fresh) { picking = null }
@@ -340,7 +343,7 @@ private fun Filmstrip(
 @Composable
 private fun Pane(
     app: SnapApp, st: WlState, tab: String, onClose: () -> Unit, onNewSession: () -> Unit, onSettings: () -> Unit,
-    onAllSettings: () -> Unit, onPick: (NikonSettings.View) -> Unit,
+    onAllSettings: () -> Unit, onPick: (NikonSettings.View) -> Unit, onBracket: () -> Unit,
 ) {
     val cam by app.tether.state.collectAsState()
     Column(
@@ -368,7 +371,7 @@ private fun Pane(
                 Icon(Icons.Filled.ChevronRight, "Tuck the pane away", tint = C.text, modifier = Modifier.size(30.dp))
             }
         }
-        if (tab == "camera") CameraPaneBody(app, onAllSettings, onPick) else WirelessPaneBody(app, st)
+        if (tab == "camera") CameraPaneBody(app, onAllSettings, onPick, onBracket) else WirelessPaneBody(app, st)
         BigButton(if (st.clearing) "CLEARING THE DEVICE…" else "NEW SESSION", onClick = onNewSession,
             enabled = !st.clearing, modifier = Modifier.fillMaxWidth().testTag("newSession"))
         BigButton("Settings…", icon = Icons.Filled.Settings, onClick = onSettings,

@@ -57,7 +57,8 @@ class SimNikon(
         p(Ptp.DPC_NIKON_ApplicationMode, Ptp.DTC_UINT8, 0, listOf(0L, 1))
         p(Ptp.DPC_NIKON_LiveViewProhibitCondition, Ptp.DTC_UINT32, 0, w = false)
         p(0xD0E0, Ptp.DTC_UINT8, 0, w = false)
-        p(0xD200, Ptp.DTC_UINT8, 1, listOf(1L, 2, 3, 4))                                  // no name in libgphoto2
+        p(0xD200, Ptp.DTC_UINT8, 1, listOf(1L, 2, 3, 4))
+        p(Ptp.DPC_NIKON_LiveViewImageZoomRatio, Ptp.DTC_UINT8, 0, listOf(0L, 2, 4, 6, 7))                                  // no name in libgphoto2
         props[0xD072] = Prop(0xD072, Ptp.DTC_STR, 0, str = "")                             // Artist
         if (isZ8) p(Ptp.DPC_NIKON_ImageReview, Ptp.DTC_UINT8, 1, listOf(0L, 1))
     }

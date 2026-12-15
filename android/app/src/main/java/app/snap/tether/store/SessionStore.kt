@@ -214,7 +214,10 @@ class SessionStore(private val ctx: Context, private val settings: SettingsStore
 
     private fun writeRawRating(uri: Uri, rating: Int, known: Long): Long =
         ctx.contentResolver.openFileDescriptor(uri, "rw")!!.use { pfd ->
-            FileOutputStream(pfd.fileDescriptor).channel.use { RawFile.writeRating(it, rating, known) }
+            // one write channel and one read channel on the same file (a stream's channel only goes one way)
+            FileOutputStream(pfd.fileDescriptor).channel.use { w ->
+                java.io.FileInputStream(pfd.fileDescriptor).channel.use { r -> RawFile.writeRating(w, rating, known, r) }
+            }
         }
 
     /** Stars into the file (XMP) and the session list. */

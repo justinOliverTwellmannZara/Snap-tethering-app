@@ -75,6 +75,10 @@ class Tether(
         val shooting: Boolean = false,
         val shots: Int = 0,
         val lastTransferMs: Long = 0,
+        val live: String = "off",                  // off | starting | on
+        val liveZoom: String = "",
+        val liveZooms: List<NikonSettings.Choice> = emptyList(),
+        val bracket: String = "",                  // progress while a bracket runs
     ) {
         val connected get() = phase == Phase.CONNECTED
     }
@@ -99,12 +103,23 @@ class Tether(
         object CopyRated : Cmd()
         object Disconnect : Cmd()
         object Refresh : Cmd()
+        class Live(val on: Boolean) : Cmd()
+        class LiveZoom(val value: Any) : Cmd()
+        /** A tap on the live picture (0..1 across / down): move the focus point there, then focus if [af]. */
+        class LiveTap(val fx: Float, val fy: Float, val af: Boolean) : Cmd()
+        class Bracket(val param: String, val shots: Int, val step: Double, val order: String) : Cmd()
     }
 
     private val _state = MutableStateFlow(State(saveTo = settings.now.saveTo))
     val state: StateFlow<State> = _state
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val notices: SharedFlow<String> = _notices
+    /** The live view picture, with the focus point (fractions of the whole picture). */
+    class LiveImage(val bitmap: android.graphics.Bitmap, val seq: Long, val afCx: Float, val afCy: Float,
+                    val afW: Float, val afH: Float, val focused: Boolean, val zoomed: Boolean)
+    private val _live = MutableStateFlow<LiveImage?>(null)
+    val live: StateFlow<LiveImage?> = _live
+
     private val _arrived = MutableSharedFlow<Long>(extraBufferCapacity = 64)
     /** A new shot from the camera is in (its id): the screen shows it. */
     val arrived: SharedFlow<Long> = _arrived
@@ -228,12 +243,13 @@ class Tether(
                 runCatching { camera.close() }
                 runCatching { link.close() }
                 cam = null; io = null
+                liveOn = false; _live.value = null
                 while (cmds.tryReceive().isSuccess) { /* drop */ }
                 val left = userLeft
                 update {
                     it.copy(phase = if (left) Phase.FOUND else Phase.LOST, detail = if (left) "Disconnected. Tap CONNECT CAMERA." else
                         "The camera went away. Check the cable and that the camera is on.", quick = emptyList(), all = null,
-                        battery = null, freeText = "", shooting = false, copying = "")
+                        battery = null, freeText = "", shooting = false, copying = "", live = "off", bracket = "")
                 }
             }
         }
@@ -272,13 +288,14 @@ class Tether(
 
     private suspend fun run(c: NikonCamera) {
         while (true) {
-            val cmd = withTimeoutOrNull(if (busyWithFiles()) 5 else 80) { cmds.receive() }
+            val cmd = withTimeoutOrNull(if (busyWithFiles() || liveOn) 5 else 80) { cmds.receive() }
             if (cmd is Cmd.Disconnect) { leave(c); return }
             if (cmd != null) handle(c, cmd)
             events(c)
             if (memoryPending) drainMemory(c)
             promoteRawOnly(c)
-            if (rawQueue.isNotEmpty() && rawIdle()) copyOneRaw(c)
+            if (liveOn) liveStep(c)
+            if (rawQueue.isNotEmpty() && rawIdle() && (!liveOn || rawQueue.first().rated)) copyOneRaw(c)
             health(c)
             if (settingsDirty.isNotEmpty()) refreshSettings(c)
         }
@@ -305,6 +322,10 @@ class Tether(
             Cmd.Review -> applyReview(c)
             Cmd.CopyRated -> queueRated()
             Cmd.Refresh -> { health(c, force = true); readMain(c) }
+            is Cmd.Live -> setLive(c, cmd.on)
+            is Cmd.LiveZoom -> { setSetting(c, Ptp.DPC_NIKON_LiveViewImageZoomRatio, cmd.value); publishZoom() }
+            is Cmd.LiveTap -> liveTap(c, cmd)
+            is Cmd.Bracket -> bracket(c, cmd)
             Cmd.Disconnect -> Unit
         }
     }
@@ -332,6 +353,7 @@ class Tether(
 
     private fun leave(c: NikonCamera) {
         log("disconnect: pressed")
+        if (liveOn) setLive(c, false)
         userLeft = true
         if (pcForMemory) { c.controlMode(false); pcForMemory = false }
         if (toMemory && c.has(Ptp.DPC_NIKON_RecordingMedia)) c.setQuietly(Ptp.DPC_NIKON_RecordingMedia, 0L)
@@ -602,6 +624,158 @@ class Tether(
     private fun shutterBetweenPieces(c: NikonCamera) {
         val next = cmds.tryReceive().getOrNull() ?: return
         if (next is Cmd.Shoot) shoot(c) else cmds.trySend(next)     // the rest waits for the copy
+    }
+
+    // ------------------------------------------------------------------ live view
+
+    private var liveOn = false
+    private var liveSeq = 0L
+    private var liveNextAt = 0L
+    private var liveFailSince = 0L
+    private var liveRestarts = 0
+    private var lastFrame: NikonCamera.LiveFrame? = null
+
+    private fun setLive(c: NikonCamera, on: Boolean) {
+        if (on == liveOn) return
+        if (!on) {
+            liveOn = false
+            c.endLiveView()
+            _live.value = null
+            update { it.copy(live = "off") }
+            log("live view: off")
+            return
+        }
+        if (!c.can(Ptp.NIKON_StartLiveView)) { notice("This camera can't show live view over USB."); return }
+        update { it.copy(live = "starting") }
+        val code = c.startLiveView()
+        if (code != Ptp.RC_OK) {
+            val why = c.liveViewBlockers()
+            log("live view: refused ${Ptp.hex(code)}" + if (why.isNotEmpty()) " (${why.size} reason(s))" else "")
+            notice("The camera won't start live view" + if (why.isNotEmpty()) ": " + why.joinToString("; ") + "." else " right now (${Ptp.hex(code)}).")
+            update { it.copy(live = "off") }
+            return
+        }
+        liveOn = true
+        liveFailSince = 0; liveRestarts = 0; liveNextAt = 0
+        log("live view: on")
+        update { it.copy(live = "on") }
+        publishZoom()
+    }
+
+    private fun publishZoom() {
+        val z = views[Ptp.DPC_NIKON_LiveViewImageZoomRatio]
+        update { it.copy(liveZoom = z?.current ?: "", liveZooms = z?.choices ?: emptyList()) }
+    }
+
+    private fun liveStep(c: NikonCamera) {
+        val now = System.currentTimeMillis()
+        if (now < liveNextAt) return
+        liveNextAt = now + 50                                       // up to 20 frames a second
+        val (f, code) = c.liveFrame()
+        if (f == null) {
+            if (code == Ptp.RC_DeviceBusy) return
+            if (liveFailSince == 0L) liveFailSince = now
+            // the camera left live view (a shot on some bodies, its own LV button): start it again
+            if (code == Ptp.RC_NIKON_NotLiveView && liveRestarts < 3) {
+                liveRestarts++
+                log("live view: camera left live view -- starting it again")
+                if (c.startLiveView() == Ptp.RC_OK) return
+            }
+            if (now - liveFailSince > 4000) {
+                val why = c.liveViewBlockers()
+                liveOn = false; _live.value = null
+                c.endLiveView()
+                update { it.copy(live = "off") }
+                notice("Live view stopped" + if (why.isNotEmpty()) ": " + why.joinToString("; ") + "." else ".")
+            }
+            return
+        }
+        liveFailSince = 0
+        if (liveRestarts > 0 && now - lastShotAt > 3000) liveRestarts = 0
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(f.jpeg, 0, f.jpeg.size) ?: return
+        lastFrame = f
+        val zoomed = (views[Ptp.DPC_NIKON_LiveViewImageZoomRatio]?.desc?.current as? Number)?.toLong()?.let { it != 0L } ?: false
+        val W = f.sensorW.coerceAtLeast(1).toFloat(); val H = f.sensorH.coerceAtLeast(1).toFloat()
+        _live.value = LiveImage(bmp, ++liveSeq, f.afX / W, f.afY / H, f.afW / W, f.afH / H, f.focused, zoomed)
+    }
+
+    private fun liveTap(c: NikonCamera, t: Cmd.LiveTap) {
+        val f = lastFrame
+        if (!liveOn || f == null || f.sensorW == 0) { notice("The focus point position isn't available from this camera."); return }
+        val x = (t.fx.coerceIn(0f, 1f) * f.sensorW).toInt().coerceIn(f.afW / 2, f.sensorW - f.afW / 2)
+        val y = (t.fy.coerceIn(0f, 1f) * f.sensorH).toInt().coerceIn(f.afH / 2, f.sensorH - f.afH / 2)
+        if (!c.moveAfPoint(x, y)) {
+            notice("The camera didn't accept the new focus point (some AF-area modes, such as face-priority or wide auto, choose it themselves).")
+            return
+        }
+        log("live view: focus point moved")
+        liveNextAt = 0
+        if (t.af && !c.autofocus()) notice("The camera couldn't focus.")
+    }
+
+    // ------------------------------------------------------------------ bracketing
+
+    /** EV of a shutter or exposure-compensation value (null = can't bracket from it). */
+    private fun evOf(v: NikonSettings.View, raw: Long): Double? = when (v.def.kind) {
+        "exptime" -> if (raw <= 0 || raw >= 0xFFFFFFF0L) null else Math.log(raw / 10000.0) / Math.log(2.0)
+        "nikonshutter" -> {
+            val x = (raw shr 16) and 0xFFFF; val y = raw and 0xFFFF
+            if (raw >= 0xFFFFFFF0L || x == 0L || y == 0L) null else Math.log(x.toDouble() / y) / Math.log(2.0)
+        }
+        "expcomp" -> raw / 1000.0
+        else -> null
+    }
+
+    private fun bracket(c: NikonCamera, b: Cmd.Bracket) {
+        val names = if (b.param == "shutter") listOf("shutterspeed", "shutterspeed2") else listOf("exposurecompensation")
+        val v = names.firstNotNullOfOrNull { n -> views.values.firstOrNull { it.def.name == n } }
+        if (v == null) { notice("This camera doesn't offer ${if (b.param == "shutter") "shutter speed" else "exposure compensation"} over USB."); return }
+        if (!v.writable) { notice(if (b.param == "shutter") "The camera won't let Snap change the shutter speed (use M mode, or bracket exposure compensation)." else "The camera won't let Snap change exposure compensation right now."); return }
+        val cur = (v.desc.current as? Number)?.toLong() ?: return
+        val base = evOf(v, cur) ?: run { notice(if (b.param == "shutter") "Set a normal shutter speed first (not Bulb / Time)." else "The exposure compensation couldn't be read."); return }
+        val table = (v.desc.enumValues ?: emptyList()).mapNotNull { r -> (r as? Number)?.toLong()?.let { l -> evOf(v, l)?.let { it to l } } }
+        // shutter: a longer time is a brighter picture, so +EV = longer
+        val plan = ArrayList<Long>()
+        for (off in bracketOffsets(b.shots.coerceIn(2, 9), b.step.coerceIn(0.3, 3.0), b.order)) {
+            val want = base + off
+            val best = table.minByOrNull { Math.abs(it.first - want) }
+            if (best == null || Math.abs(best.first - want) > 0.2) {
+                notice("The camera can't go ${NikonSettings.ev(off)} EV from where it is now -- fewer shots, a smaller step, or a setting nearer the middle.")
+                return
+            }
+            plan.add(best.second)
+        }
+        log("bracket: ${plan.size} shots on ${v.def.name}")
+        var fired = 0
+        try {
+            for ((i, value) in plan.withIndex()) {
+                update { it.copy(bracket = "Bracket ${i + 1} of ${plan.size}") }
+                try { c.set(v.def.code, value, v.desc.type) } catch (e: PtpError) {
+                    notice("The camera wouldn't take ${v.def.label} = ${value}."); break
+                }
+                shoot(c)
+                fired++
+                // let the exposure finish (and the files start coming) before the next change
+                val secs = if (b.param == "shutter") (evOf(v, value)?.let { Math.pow(2.0, it) } ?: 0.0) else 0.0
+                val end = System.currentTimeMillis() + (Math.min(35.0, secs + 0.3) * 1000).toLong()
+                while (System.currentTimeMillis() < end) { Thread.sleep(50) }
+                c.ready(5000)
+            }
+        } finally {
+            c.setQuietly(v.def.code, cur)
+            settingsDirty.add(v.def.code)
+            update { it.copy(bracket = "") }
+            log("bracket: $fired of ${plan.size} fired; setting put back")
+        }
+    }
+
+    /** "0-+" = 0, -1, +1, -2, +2 ... (the camera's own order); "-0+" = darkest to brightest. */
+    fun bracketOffsets(shots: Int, step: Double, order: String): List<Double> {
+        val k = maxOf(1, (shots - 1) / 2)
+        if (order == "-0+") return (-k..k).map { it * step }
+        val out = arrayListOf(0.0)
+        for (i in 1..k) { out += -i * step; out += i * step }
+        return out
     }
 
     // ------------------------------------------------------------------ health

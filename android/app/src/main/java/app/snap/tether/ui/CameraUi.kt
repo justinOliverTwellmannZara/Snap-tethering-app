@@ -55,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,7 +87,7 @@ fun camColor(s: Tether.State) = when (s.phase) {
 
 /** The camera side of the pane: shoot, SAVE TO, the main settings, RAWs, status. */
 @Composable
-fun CameraPaneBody(app: SnapApp, onAllSettings: () -> Unit, onPick: (NikonSettings.View) -> Unit) {
+fun CameraPaneBody(app: SnapApp, onAllSettings: () -> Unit, onPick: (NikonSettings.View) -> Unit, onBracket: () -> Unit) {
     val st by app.tether.state.collectAsState()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(camColor(st), 16)
@@ -146,6 +149,13 @@ fun CameraPaneBody(app: SnapApp, onAllSettings: () -> Unit, onPick: (NikonSettin
             }
         }
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BigButton(when (st.live) { "on" -> "LIVE VIEW ON"; "starting" -> "STARTING…"; else -> "LIVE VIEW" },
+            primary = st.live == "on", onClick = { app.tether.send(Tether.Cmd.Live(st.live == "off")) },
+            modifier = Modifier.weight(1f).testTag("liveView"))
+        BigButton(st.bracket.ifEmpty { "BRACKET…" }, onClick = onBracket, enabled = st.bracket.isEmpty(),
+            modifier = Modifier.weight(1f).testTag("bracket"))
+    }
     // SAVE TO
     Text("SAVE TO", color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     Row(Modifier.fillMaxWidth().background(C.raised, RoundedCornerShape(10.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -167,7 +177,8 @@ fun CameraPaneBody(app: SnapApp, onAllSettings: () -> Unit, onPick: (NikonSettin
     // RAWs
     if (st.copying.isNotEmpty() || st.rawQueue > 0) {
         Column(Modifier.fillMaxWidth().background(C.raised, RoundedCornerShape(10.dp)).padding(10.dp)) {
-            Text(if (st.copying.isNotEmpty()) "Copying a RAW…" else "${st.rawQueue} RAW${if (st.rawQueue == 1) "" else "s"} to copy when you pause",
+            Text(if (st.copying.isNotEmpty()) "Copying a RAW…" else "${st.rawQueue} RAW${if (st.rawQueue == 1) "" else "s"} to copy when you pause" +
+                if (st.live == "on") " (after live view)" else "",
                 color = C.text, fontSize = 15.sp, modifier = Modifier.testTag("rawQueue"))
             if (st.copying.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -342,4 +353,120 @@ fun AllSettingsScreen(app: SnapApp, onBack: () -> Unit) {
         }
     }
     picking?.let { p -> SettingPicker(app, st.all?.firstOrNull { it.def.code == p.def.code } ?: p) { picking = null } }
+}
+
+
+/** Live view in place of the pictures: the focus point, tap to move it, zoom, grid. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LiveViewPanel(app: SnapApp, modifier: Modifier = Modifier) {
+    val st by app.tether.state.collectAsState()
+    val img by app.tether.live.collectAsState()
+    val s by app.settings.flow.collectAsState()
+    Column(modifier.background(Color.Black).testTag("livePanel")) {
+        FlowRow(Modifier.fillMaxWidth().background(C.panel).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (z in st.liveZooms) {
+                val on = z.label == st.liveZoom
+                Box(Modifier.height(52.dp).widthIn(min = 72.dp).background(if (on) C.accent else C.raised, RoundedCornerShape(10.dp))
+                    .clickable { app.tether.send(Tether.Cmd.LiveZoom(z.value)) }.padding(horizontal = 12.dp)
+                    .testTag("zoom_${z.label}"), contentAlignment = Alignment.Center) {
+                    Text(if (z.label == "Entire Display") "FIT" else z.label, color = if (on) Color.White else C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Toggle("GRID", s.lvGrid, "lvGrid") { app.settings.update { it.copy(lvGrid = !it.lvGrid) } }
+            Toggle("AF ON TAP", s.lvAfOnTap, "lvAfOnTap") { app.settings.update { it.copy(lvAfOnTap = !it.lvAfOnTap) } }
+            BigButton("AF", onClick = { app.tether.send(Tether.Cmd.Autofocus) }, modifier = Modifier.testTag("lvAf"))
+            BigButton("SHOOT", primary = true, onClick = { app.tether.send(Tether.Cmd.Shoot) }, modifier = Modifier.testTag("lvShoot"))
+            BigButton("Close live view", onClick = { app.tether.send(Tether.Cmd.Live(false)) }, modifier = Modifier.testTag("lvClose"))
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            val im = img
+            if (im == null) {
+                Text(if (st.live == "on") "Waiting for the camera's picture…" else "Live view is off", color = C.dim, fontSize = 18.sp)
+            } else {
+                val bw = im.bitmap.width.toFloat(); val bh = im.bitmap.height.toFloat()
+                val scale = minOf(constraints.maxWidth / bw, constraints.maxHeight / bh)
+                val dw = with(androidx.compose.ui.platform.LocalDensity.current) { (bw * scale).toDp() }
+                val dh = with(androidx.compose.ui.platform.LocalDensity.current) { (bh * scale).toDp() }
+                Box(Modifier.size(dw, dh)
+                    .androidx_tapper { fx, fy -> if (!im.zoomed) app.tether.send(Tether.Cmd.LiveTap(fx, fy, s.lvAfOnTap)) }
+                    .testTag("liveImage")) {
+                    androidx.compose.foundation.Image(im.bitmap.asImageBitmap(), "Live view", modifier = Modifier.fillMaxSize())
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        if (s.lvGrid) for (k in 1..2) {
+                            drawLine(Color.White.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(size.width * k / 3, 0f),
+                                androidx.compose.ui.geometry.Offset(size.width * k / 3, size.height), 1.5f)
+                            drawLine(Color.White.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(0f, size.height * k / 3),
+                                androidx.compose.ui.geometry.Offset(size.width, size.height * k / 3), 1.5f)
+                        }
+                        if (!im.zoomed && im.afW > 0f) {
+                            val w = im.afW * size.width; val h = im.afH * size.height
+                            drawRect(if (im.focused) C.ready else C.error,
+                                androidx.compose.ui.geometry.Offset(im.afCx * size.width - w / 2, im.afCy * size.height - h / 2),
+                                androidx.compose.ui.geometry.Size(w, h), style = androidx.compose.ui.graphics.drawscope.Stroke(4f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toggle(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    Box(Modifier.height(52.dp).background(if (on) C.accent else C.raised, RoundedCornerShape(10.dp))
+        .border(1.dp, C.border, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp)
+        .testTag(tag), contentAlignment = Alignment.Center) {
+        Text(label, color = if (on) Color.White else C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Tap position as fractions of the element. */
+private fun Modifier.androidx_tapper(onTap: (Float, Float) -> Unit): Modifier =
+    this.pointerInput(Unit) {
+        detectTapGestures { o -> onTap(o.x / size.width, o.y / size.height) }
+    }
+
+/** BRACKET: shutter or exposure compensation, shots, step, order. */
+@Composable
+fun BracketDialog(app: SnapApp, onDone: () -> Unit) {
+    val s by app.settings.flow.collectAsState()
+    AlertDialog(
+        onDismissRequest = onDone, containerColor = C.panel,
+        title = { Text("Exposure bracket", fontSize = 22.sp, color = C.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("bracketDialog"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Change", color = C.dim, fontSize = 14.sp)
+                Segments(listOf("shutter" to "Shutter speed", "ev" to "Exposure comp."), s.bracketParam, "bp") { k -> app.settings.update { it.copy(bracketParam = k) } }
+                Text("Shots", color = C.dim, fontSize = 14.sp)
+                Segments(listOf(3, 5, 7, 9).map { it.toString() to it.toString() }, s.bracketShots.toString(), "bn") { k -> app.settings.update { it.copy(bracketShots = k.toInt()) } }
+                Text("Step (EV)", color = C.dim, fontSize = 14.sp)
+                Segments(listOf(0.3, 0.7, 1.0, 1.3, 2.0, 3.0).map { NikonSettings.g(it) to NikonSettings.g(it) }, NikonSettings.g(s.bracketStep), "bs") { k ->
+                    app.settings.update { it.copy(bracketStep = k.toDouble()) } }
+                Text("Order", color = C.dim, fontSize = 14.sp)
+                Segments(listOf("0-+" to "0  −  +", "-0+" to "−  0  +"), s.bracketOrder, "bo") { k -> app.settings.update { it.copy(bracketOrder = k) } }
+                Text("Snap sets each value, takes the shot and puts the setting back afterwards.", color = C.dim, fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            BigButton("SHOOT ${s.bracketShots}", primary = true, modifier = Modifier.testTag("bracketGo"), onClick = {
+                app.tether.send(Tether.Cmd.Bracket(s.bracketParam, s.bracketShots, s.bracketStep, s.bracketOrder)); onDone()
+            })
+        },
+        dismissButton = { BigButton("Cancel", onClick = onDone) },
+    )
+}
+
+@Composable
+private fun Segments(options: List<Pair<String, String>>, selected: String, tag: String, onPick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(C.raised, RoundedCornerShape(10.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((k, label) in options) {
+            val on = k == selected
+            Box(Modifier.weight(1f).height(52.dp).background(if (on) C.accent else Color.Transparent, RoundedCornerShape(8.dp))
+                .clickable { onPick(k) }.testTag("${tag}_$k"), contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) Color.White else C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
 }

@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.snap.tether.camera.AndroidLinks
@@ -60,6 +62,16 @@ class CameraFlowTest {
         }
         val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return
         cr.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun saveCopy(name: String, bytes: ByteArray) {
+        val cr = inst.targetContext.contentResolver
+        val v = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/snaptest/")
+        }
+        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return
+        cr.openOutputStream(uri)!!.use { it.write(bytes) }
     }
 
     private fun waitFor(what: String, ms: Long = 30_000, cond: () -> Boolean) {
@@ -147,6 +159,7 @@ class CameraFlowTest {
         assertEquals(3, Xmp.readRating(bytesOf(shots()[0].uri)))
         assertEquals(3, RawFile.readRating(bytesOf(shots()[0].rawUri!!)))
         assertNotNull("the picture is still inside the RAW", RawFile.findJpeg(bytesOf(shots()[0].rawUri!!)))
+        saveCopy("rated-3-stars.nef", bytesOf(shots()[0].rawUri!!))
 
         // the camera's own shutter button
         sim.pressShutter()
@@ -201,6 +214,28 @@ class CameraFlowTest {
         assertEquals("SNAP_0001.NEF", mem.rawName)
         assertTrue("camera memory emptied", sim.memory.isEmpty())
         shot("tablet-mode")
+
+        // live view: the picture, the focus point, tap to move it, zoom
+        tap("liveView")
+        waitFor("live picture") { app.tether.live.value != null && cam().live == "on" }
+        shot("live-view")
+        tag("liveImage").performTouchInput { click(center) }
+        waitFor("focus point moved") { sim.opLog.contains(Ptp.NIKON_ChangeAfArea) }
+        tap("zoom_100%")
+        waitFor("zoomed to 100%") { sim.props[Ptp.DPC_NIKON_LiveViewImageZoomRatio]!!.value == 6L }
+        shot("live-view-100")
+        tap("zoom_Entire Display")
+        tap("lvClose")
+        waitFor("live view off") { cam().live == "off" && !sim.liveView }
+
+        // bracket: 3 shots on exposure compensation (-1, 0, +1), then put back
+        val n = shots().size
+        tap("bracket")
+        tap("bp_ev"); tap("bn_3"); tap("bs_1")
+        shot("bracket-dialog")
+        tap("bracketGo")
+        waitFor("3 bracketed shots", 60_000) { shots().size == n + 3 }
+        waitFor("compensation put back") { cam().bracket.isEmpty() && sim.props[Ptp.DPC_ExposureBiasCompensation]!!.value == 0L }
 
         // All camera settings: find one, change it
         tap("allSettings")

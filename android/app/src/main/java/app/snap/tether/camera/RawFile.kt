@@ -124,21 +124,21 @@ object RawFile {
      * new entry added (TIFF offsets elsewhere stay valid, so the RAW data is untouched).
      * Returns the packet's offset, so later ratings are written in place.
      */
-    fun writeRating(ch: FileChannel, rating: Int, knownOffset: Long = -1): Long {
+    fun writeRating(ch: FileChannel, rating: Int, knownOffset: Long = -1, reader: FileChannel = ch): Long {
         val packet = Xmp.packet(rating)
         if (knownOffset >= 0) {
             ch.write(ByteBuffer.wrap(packet), knownOffset)
             return knownOffset
         }
         val head = ByteBuffer.allocate(8)
-        ch.read(head, 0)
+        reader.read(head, 0)
         val t = Tiff(head.array())
         require(t.ok) { "not a TIFF-based RAW" }
         val order = t.order!!
         val ifd0 = t.u32(4)
-        val nb = ByteBuffer.allocate(2).order(order); ch.read(nb, ifd0); val n = nb.getShort(0).toInt() and 0xFFFF
+        val nb = ByteBuffer.allocate(2).order(order); reader.read(nb, ifd0); val n = nb.getShort(0).toInt() and 0xFFFF
         require(n in 1..1000)
-        val dir = ByteBuffer.allocate(n * 12 + 4).order(order); ch.read(dir, ifd0 + 2)
+        val dir = ByteBuffer.allocate(n * 12 + 4).order(order); reader.read(dir, ifd0 + 2)
         val entries = (0 until n).map { i -> ByteArray(12).also { System.arraycopy(dir.array(), i * 12, it, 0, 12) } }
         val next = dir.getInt(n * 12)
         fun tagOf(e: ByteArray) = ByteBuffer.wrap(e).order(order).getShort(0).toInt() and 0xFFFF
@@ -152,7 +152,7 @@ object RawFile {
         end += packet.size
 
         val entry = ByteBuffer.allocate(12).order(order)
-            .putShort(XMP_TAG.toShort()).putShort(7).putInt(packet.size).putInt(packetAt.toInt()).array()
+            .putShort(XMP_TAG.toShort()).putShort(1).putInt(packet.size).putInt(packetAt.toInt()).array()
         val existing = entries.indexOfFirst { tagOf(it) == XMP_TAG }
         if (existing >= 0) {
             // patch that entry where it is

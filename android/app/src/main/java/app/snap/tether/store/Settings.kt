@@ -32,6 +32,12 @@ data class Settings(
     val quick: List<String> = DEFAULT_QUICK,
     val paneTab: String = "wireless",       // camera | wireless
     val volumeShutter: Boolean = true,      // the tablet's volume buttons fire the shutter
+    val lvGrid: Boolean = false,
+    val lvAfOnTap: Boolean = true,
+    val bracketParam: String = "shutter",   // shutter | ev
+    val bracketShots: Int = 3,
+    val bracketStep: Double = 1.0,
+    val bracketOrder: String = "0-+",
 ) {
     companion object {
         val DEFAULT_QUICK = listOf("iso", "f-number", "shutterspeed", "exposurecompensation", "whitebalance",
@@ -77,6 +83,12 @@ class SettingsStore(ctx: Context) {
                 .getOrDefault(d.quick),
             paneTab = sp.getString("paneTab", d.paneTab) ?: d.paneTab,
             volumeShutter = sp.getBoolean("volumeShutter", d.volumeShutter),
+            lvGrid = sp.getBoolean("lvGrid", d.lvGrid),
+            lvAfOnTap = sp.getBoolean("lvAfOnTap", d.lvAfOnTap),
+            bracketParam = sp.getString("bracketParam", d.bracketParam) ?: d.bracketParam,
+            bracketShots = sp.getInt("bracketShots", d.bracketShots),
+            bracketStep = sp.getFloat("bracketStep", d.bracketStep.toFloat()).toDouble(),
+            bracketOrder = sp.getString("bracketOrder", d.bracketOrder) ?: d.bracketOrder,
         )
     }
 
@@ -103,6 +115,9 @@ class SettingsStore(ctx: Context) {
             .putBoolean("cameraAutoConnect", s.cameraAutoConnect).putBoolean("cameraPaneOpen", s.cameraPaneOpen)
             .putString("quick", JSONArray(s.quick).toString())
             .putString("paneTab", s.paneTab).putBoolean("volumeShutter", s.volumeShutter)
+            .putBoolean("lvGrid", s.lvGrid).putBoolean("lvAfOnTap", s.lvAfOnTap)
+            .putString("bracketParam", s.bracketParam).putInt("bracketShots", s.bracketShots)
+            .putFloat("bracketStep", s.bracketStep.toFloat()).putString("bracketOrder", s.bracketOrder)
             .apply()
     }
 
