@@ -526,8 +526,7 @@ class Tether(
             lastShotAt = System.currentTimeMillis()
             val j = shot.jpeg; val r = shot.raw
             if (j != null) {
-                val saved = store.save(j.first, j.second)
-                if (r != null) store.update(saved.id) { it.copy(rawUri = r.first.toString(), rawName = r.second) }
+                val saved = store.save(j.first, j.second, raw = r?.let { it.first.toString() to it.second })
                 _arrived.tryEmit(saved.id)
             } else if (r != null) {
                 val pv = store.readPreviewFromRaw(r.first)
@@ -833,7 +832,7 @@ class Tether(
     private fun publishSettings(full: Boolean) {
         val byName = views.values.associateBy { it.def.name }
         val quick = quickNames().mapNotNull { byName[it] }
-        update { it.copy(quick = quick, all = if (full || it.all != null) views.values.toList() else it.all) }
+        update { it.copy(quick = quick, all = views.values.toList()) }
     }
 
     private fun refreshSettings(c: NikonCamera) {

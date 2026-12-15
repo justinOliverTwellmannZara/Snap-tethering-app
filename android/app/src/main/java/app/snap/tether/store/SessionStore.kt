@@ -124,10 +124,11 @@ class SessionStore(private val ctx: Context, private val settings: SettingsStore
     }
 
     /** Saves a received JPEG into the session folder. */
-    suspend fun save(bytes: ByteArray, deviceName: String, card: CardRef? = null): Shot = withContext(Dispatchers.IO) {
+    suspend fun save(bytes: ByteArray, deviceName: String, card: CardRef? = null, raw: Pair<String, String>? = null): Shot = withContext(Dispatchers.IO) {
         lock.withLock {
             val (uri, saved) = create(freeName(deviceName), "image/jpeg") { it.write(bytes) }
-            add(Shot(System.nanoTime(), saved, uri.toString(), System.currentTimeMillis(), card = card, cameraName = deviceName))
+            add(Shot(System.nanoTime(), saved, uri.toString(), System.currentTimeMillis(), card = card, cameraName = deviceName,
+                rawUri = raw?.first, rawName = raw?.second))
         }
     }
 
