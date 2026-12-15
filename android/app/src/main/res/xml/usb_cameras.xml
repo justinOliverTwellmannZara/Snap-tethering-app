@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nikon (0x04B0) -->
+    <usb-device vendor-id="1200" />
+</resources>

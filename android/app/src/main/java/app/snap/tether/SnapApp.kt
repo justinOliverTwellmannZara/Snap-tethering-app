@@ -2,6 +2,7 @@ package app.snap.tether
 
 import android.app.Application
 import android.content.Context
+import app.snap.tether.camera.Tether
 import app.snap.tether.store.SessionStore
 import app.snap.tether.store.SettingsStore
 import app.snap.tether.ui.Images
@@ -17,6 +18,7 @@ class SnapApp : Application() {
     lateinit var store: SessionStore
     lateinit var wireless: Wireless
     lateinit var images: Images
+    lateinit var tether: Tether
 
     override fun onCreate() {
         super.onCreate()
@@ -24,6 +26,8 @@ class SnapApp : Application() {
         store = SessionStore(this, settings)
         wireless = Wireless(this, settings, store, scope)
         images = Images(this)
+        tether = Tether(this, settings, store, scope)
+        tether.start()
     }
 }
 

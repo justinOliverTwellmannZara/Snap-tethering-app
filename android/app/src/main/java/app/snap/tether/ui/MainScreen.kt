@@ -1,5 +1,7 @@
 package app.snap.tether.ui
 
+import app.snap.tether.camera.NikonSettings
+import app.snap.tether.camera.Tether
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -87,6 +90,10 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
     var focus by remember { mutableStateOf<Focus?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var banner by remember { mutableStateOf<String?>(null) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<NikonSettings.View?>(null) }
+    val cam by app.tether.state.collectAsState()
 
     val shots = remember(session.shots, minStars) { session.shots.filter { it.rating >= minStars } }
     val pager = rememberPagerState { shots.size }
@@ -103,7 +110,24 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
             if (i >= 0) pager.scrollToPage(i)
         }
     }
+    LaunchedEffect(Unit) {
+        app.tether.arrived.collect { id ->
+            if (!app.settings.now.autoShow || focus != null) return@collect
+            delay(50)
+            val list = app.store.current.shots.filter { it.rating >= minStars }
+            val i = list.indexOfFirst { it.id == id }
+            if (i >= 0) pager.scrollToPage(i)
+        }
+    }
     LaunchedEffect(Unit) { app.wireless.notice.collect { notice = it } }
+    // camera messages: a banner that goes by itself (a dialog would get in the way of shooting)
+    LaunchedEffect(Unit) { app.tether.notices.collect { banner = it } }
+    LaunchedEffect(banner) { if (banner != null) { delay(6000); banner = null } }
+    // a camera turns up: show its side of the pane
+    LaunchedEffect(cam.phase) {
+        if (cam.phase == Tether.Phase.CONNECTED || cam.phase == Tether.Phase.FOUND)
+            app.settings.update { it.copy(paneTab = "camera") }
+    }
     LaunchedEffect(shots.size) {
         if (pager.currentPage >= shots.size && shots.isNotEmpty()) pager.scrollToPage(shots.size - 1)
     }
@@ -112,10 +136,14 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
         SettingsScreen(app, onBack = { showSettings = false })
         return
     }
+    if (showAll) {
+        AllSettingsScreen(app, onBack = { showAll = false })
+        return
+    }
 
     Row(Modifier.fillMaxSize().background(C.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (chrome) TopBar(st, session.folder, onFull = { chrome = false; focus = null },
+            if (chrome) TopBar(st, cam, session.folder, onFull = { chrome = false; focus = null },
                 onSettings = { showSettings = true })
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Viewer(shots, pager, app.images, focus, onFocus = { focus = it },
@@ -132,9 +160,17 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Filled.ChevronLeft, null, tint = C.text, modifier = Modifier.size(28.dp))
-                            Dot(C.forState(st.state), 12)
+                            Dot(if (cam.connected) C.ready else C.forState(st.state), 12)
                         }
                     }
+                }
+                banner?.let { b ->
+                    Box(
+                        Modifier.align(Alignment.TopCenter).padding(12.dp).widthIn(max = 640.dp)
+                            .background(C.panel.copy(alpha = 0.95f), RoundedCornerShape(12.dp))
+                            .border(BorderStroke(1.dp, C.warn), RoundedCornerShape(12.dp))
+                            .clickable { banner = null }.padding(16.dp).testTag("banner"),
+                    ) { Text(b, color = C.text, fontSize = 17.sp) }
                 }
             }
             if (chrome) {
@@ -148,8 +184,9 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
             }
         }
         AnimatedVisibility(chrome && settings.paneOpen, enter = expandHorizontally(), exit = shrinkHorizontally()) {
-            WirelessPane(app, st, onClose = { app.settings.update { it.copy(paneOpen = false) } },
-                onNewSession = { confirmNew = true }, onSettings = { showSettings = true })
+            Pane(app, st, settings.paneTab, onClose = { app.settings.update { it.copy(paneOpen = false) } },
+                onNewSession = { confirmNew = true }, onSettings = { showSettings = true },
+                onAllSettings = { showAll = true }, onPick = { picking = it })
         }
     }
 
@@ -178,6 +215,10 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
             containerColor = C.panel,
         )
     }
+    picking?.let { p ->
+        val fresh = cam.quick.firstOrNull { it.def.code == p.def.code } ?: p
+        SettingPicker(app, fresh) { picking = null }
+    }
     notice?.let { n ->
         AlertDialog(onDismissRequest = { notice = null }, text = { Text(n, fontSize = 17.sp) },
             confirmButton = { BigButton("OK", primary = true, onClick = { notice = null }) }, containerColor = C.panel)
@@ -185,14 +226,16 @@ fun MainScreen(app: SnapApp, onFullScreen: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun TopBar(st: WlState, folder: String, onFull: () -> Unit, onSettings: () -> Unit) {
+private fun TopBar(st: WlState, cam: Tether.State, folder: String, onFull: () -> Unit, onSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(60.dp).background(C.panel).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dot(C.forState(st.state))
+        val useCam = cam.connected || st.state != "connected" && cam.phase != Tether.Phase.NONE
+        Dot(if (useCam) camColor(cam) else C.forState(st.state))
         Spacer(Modifier.width(10.dp))
-        Text(stateWord(st) + (st.camera?.takeIf { st.state == "connected" }?.let { "  ·  $it" } ?: ""), color = C.text, fontSize = 17.sp,
+        Text(if (useCam) camWord(cam) + (if (cam.connected) "  ·  ${cam.model}" + (cam.battery?.let { "  ·  $it%" } ?: "") else "")
+             else stateWord(st) + (st.camera?.takeIf { st.state == "connected" }?.let { "  ·  $it" } ?: ""), color = C.text, fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("topState"))
         Spacer(Modifier.width(20.dp))
         Text(folder, color = C.dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -295,9 +338,46 @@ private fun Filmstrip(
 }
 
 @Composable
-private fun WirelessPane(
-    app: SnapApp, st: WlState, onClose: () -> Unit, onNewSession: () -> Unit, onSettings: () -> Unit,
+private fun Pane(
+    app: SnapApp, st: WlState, tab: String, onClose: () -> Unit, onNewSession: () -> Unit, onSettings: () -> Unit,
+    onAllSettings: () -> Unit, onPick: (NikonSettings.View) -> Unit,
 ) {
+    val cam by app.tether.state.collectAsState()
+    Column(
+        Modifier.width(320.dp).fillMaxHeight().background(C.panel)
+            .border(BorderStroke(1.dp, C.border))
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp)
+            .testTag("wirelessPane"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((k, label, dot) in listOf(Triple("camera", "CAMERA", camColor(cam)), Triple("wireless", "WIRELESS", C.forState(st.state)))) {
+                val on = tab == k
+                Row(
+                    Modifier.weight(1f).height(48.dp).background(if (on) C.raised else C.panel, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (on) C.accent else C.border, RoundedCornerShape(10.dp))
+                        .clickable { app.settings.update { it.copy(paneTab = k) } }.testTag("tab_$k"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    Dot(dot, 10); Spacer(Modifier.width(6.dp))
+                    Text(label, color = if (on) C.text else C.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(TOUCH).testTag("paneClose")) {
+                Icon(Icons.Filled.ChevronRight, "Tuck the pane away", tint = C.text, modifier = Modifier.size(30.dp))
+            }
+        }
+        if (tab == "camera") CameraPaneBody(app, onAllSettings, onPick) else WirelessPaneBody(app, st)
+        BigButton(if (st.clearing) "CLEARING THE DEVICE…" else "NEW SESSION", onClick = onNewSession,
+            enabled = !st.clearing, modifier = Modifier.fillMaxWidth().testTag("newSession"))
+        BigButton("Settings…", icon = Icons.Filled.Settings, onClick = onSettings,
+            modifier = Modifier.fillMaxWidth().testTag("paneSettings"))
+    }
+}
+
+@Composable
+private fun WirelessPaneBody(app: SnapApp, st: WlState) {
     val settings by app.settings.flow.collectAsState()
     var address by remember(settings.host, settings.port) {
         mutableStateOf(if (settings.host.isEmpty()) "" else "${settings.host}:${settings.port}")
@@ -305,21 +385,7 @@ private fun WirelessPane(
     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); delay(1000) } }
     val hideKeyboard = rememberHideKeyboard()
     fun go() { hideKeyboard(); app.wireless.connect(address) }
-    Column(
-        Modifier.width(300.dp).fillMaxHeight().background(C.panel)
-            .border(BorderStroke(1.dp, C.border))
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp)
-            .testTag("wirelessPane"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("WIRELESS", color = C.dim, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose, modifier = Modifier.size(TOUCH).testTag("paneClose")) {
-                Icon(Icons.Filled.ChevronRight, "Tuck the pane away", tint = C.text, modifier = Modifier.size(30.dp))
-            }
-        }
+    run {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(C.forState(st.state), 16)
             Spacer(Modifier.width(10.dp))
@@ -362,13 +428,9 @@ private fun WirelessPane(
             BigButton("BRING IN ${st.earlier}", primary = true, onClick = { app.wireless.bringInEarlier() },
                 modifier = Modifier.fillMaxWidth().testTag("bringIn"))
         }
-        BigButton(if (st.clearing) "CLEARING THE DEVICE…" else "NEW SESSION", onClick = onNewSession,
-            enabled = !st.clearing, modifier = Modifier.fillMaxWidth().testTag("newSession"))
         if (st.state == "connected" || st.state == "waiting" || st.state == "connecting") {
             BigButton("Disconnect", onClick = { app.wireless.disconnect() }, modifier = Modifier.fillMaxWidth().testTag("paneDisconnect"))
         }
-        BigButton("Settings…", icon = Icons.Filled.Settings, onClick = onSettings,
-            modifier = Modifier.fillMaxWidth().testTag("paneSettings"))
     }
 }
 

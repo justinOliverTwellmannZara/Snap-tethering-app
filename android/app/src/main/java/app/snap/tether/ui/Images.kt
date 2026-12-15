@@ -39,9 +39,16 @@ class Images(private val ctx: Context) {
 
     suspend fun thumb(uri: String): Bitmap? = thumbs.get(uri) ?: decoding.withPermit {
         withContext(Dispatchers.IO) {
-            thumbs.get(uri) ?: runCatching {
+            thumbs.get(uri) ?: (runCatching {
                 ctx.contentResolver.loadThumbnail(Uri.parse(uri), Size(320, 320), null)
-            }.getOrNull()?.also { thumbs.put(uri, it) }
+            }.getOrNull() ?: runCatching {
+                // previews kept by the app (RAW-only shots) aren't in the media index
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, Uri.parse(uri))) { dec, info, _ ->
+                    val s = min(1.0, 320.0 / max(info.size.width, info.size.height))
+                    dec.setTargetSize(max(1, (info.size.width * s).roundToInt()), max(1, (info.size.height * s).roundToInt()))
+                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull())?.also { thumbs.put(uri, it) }
         }
     }
 

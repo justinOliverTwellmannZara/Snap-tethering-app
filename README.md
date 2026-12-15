@@ -13,12 +13,25 @@ AppKit) over a Python camera engine (libgphoto2 through python-gphoto2).
 
 ## Snap for Android
 
-`android/` is Snap's Wireless Mode for Android tablets (Android 10 and newer):
-receives shots from a TetherGallery device, saves them to Pictures/Snap/<session>,
-stars written into each JPEG (XMP), a 100% focus check, a collapsible Wireless
-pane and big touch controls. Every push that changes it runs the unit tests and
-the whole tablet flow on Android 11 and 14 emulators against the stand-in device
-(`.github/workflows/android.yml`).
+`android/` is Snap for Android tablets (Android 10 and newer), with big touch
+controls:
+
+- **Camera on a cable** (USB-C, USB host): Nikon bodies over PTP, written for the
+  D810 and Z8. Shoot from the tablet, the camera or the tablet's volume buttons;
+  SAVE TO card / both / tablet (straight from the camera's memory, no card);
+  RAW-only shots shown from the JPEG inside the NEF; RAWs copied once shooting
+  pauses; COPY RATED RAWS; stars written into the JPEG and the NEF (XMP); the
+  main camera settings on the pane and every other one under All camera settings.
+- **Wireless Mode**: receives shots from a TetherGallery device.
+
+Shots go to Pictures/Snap/<session>. Every push that changes it runs the unit
+tests (against a simulated D810 / Z8) and the whole tablet flow on Android 11
+and 14 emulators (`.github/workflows/android.yml`).
+
+The camera settings table (`android/app/src/main/assets/nikon_settings.json`,
+made by `android/tools/gen_nikon_settings.py`) is derived from
+[libgphoto2](https://github.com/gphoto/libgphoto2)'s `camlibs/ptp2/config.c` and
+`ptp.h` (LGPL-2.1-or-later); the PTP codes and Nikon behaviour follow it too.
 
 ## Layout
 

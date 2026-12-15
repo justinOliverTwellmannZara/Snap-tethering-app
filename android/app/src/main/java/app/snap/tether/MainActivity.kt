@@ -1,5 +1,6 @@
 package app.snap.tether
 
+import app.snap.tether.camera.Tether
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
         // test / setup hook: adb shell am start -n app.snap.tether/.MainActivity --es connect 10.0.2.2:8000
         intent?.getStringExtra("connect")?.let { app.wireless.connect(it) } ?: app.wireless.autoConnect()
         lifecycleScope.launch { app.store.dropMissing() }
+        SimHooks.apply(app, intent)
+        app.tether.scan()
         setContent {
             SnapTheme {
                 val s by app.settings.flow.collectAsState()
@@ -33,6 +36,24 @@ class MainActivity : ComponentActivity() {
                 MainScreen(app, onFullScreen = { full -> fullScreen(full) })
             }
         }
+    }
+
+    /** Volume buttons fire the shutter while a camera is connected (Settings). */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val app = application as SnapApp
+        val k = event.keyCode
+        if ((k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_VOLUME_UP) &&
+            app.settings.now.volumeShutter && app.tether.state.value.connected) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0)
+                app.tether.send(Tether.Cmd.Shoot)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        (application as SnapApp).tether.scan()      // a camera was plugged in
     }
 
     private fun fullScreen(on: Boolean) {

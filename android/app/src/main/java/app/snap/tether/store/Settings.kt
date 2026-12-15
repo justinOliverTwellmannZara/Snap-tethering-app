@@ -21,7 +21,23 @@ data class Settings(
     val autoShow: Boolean = true,
     val keepScreenOn: Boolean = true,
     val paneOpen: Boolean = true,
-)
+    // camera on a cable
+    val saveTo: String = "both",            // card | both | tablet
+    val lcdReview: Boolean = true,          // review on camera screen
+    val lcdHoldSec: Double = 8.0,
+    val memoryPrefix: String = "SNAP",      // shots straight to the tablet: SNAP_0001...
+    val memoryCounter: Int = 0,
+    val cameraAutoConnect: Boolean = true,
+    val cameraPaneOpen: Boolean = true,
+    val quick: List<String> = DEFAULT_QUICK,
+    val paneTab: String = "wireless",       // camera | wireless
+    val volumeShutter: Boolean = true,      // the tablet's volume buttons fire the shutter
+) {
+    companion object {
+        val DEFAULT_QUICK = listOf("iso", "f-number", "shutterspeed", "exposurecompensation", "whitebalance",
+            "d01e", "imagequality", "exposuremetermode", "focusmode", "autoiso")
+    }
+}
 
 class SettingsStore(ctx: Context) {
     private val sp = ctx.getSharedPreferences("snap", Context.MODE_PRIVATE)
@@ -50,6 +66,17 @@ class SettingsStore(ctx: Context) {
             autoShow = sp.getBoolean("autoShow", d.autoShow),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
             paneOpen = sp.getBoolean("paneOpen", d.paneOpen),
+            saveTo = sp.getString("saveTo", d.saveTo)?.takeIf { it in listOf("card", "both", "tablet") } ?: d.saveTo,
+            lcdReview = sp.getBoolean("lcdReview", d.lcdReview),
+            lcdHoldSec = sp.getFloat("lcdHoldSec", d.lcdHoldSec.toFloat()).toDouble(),
+            memoryPrefix = sp.getString("memoryPrefix", d.memoryPrefix) ?: d.memoryPrefix,
+            memoryCounter = sp.getInt("memoryCounter", 0),
+            cameraAutoConnect = sp.getBoolean("cameraAutoConnect", d.cameraAutoConnect),
+            cameraPaneOpen = sp.getBoolean("cameraPaneOpen", d.cameraPaneOpen),
+            quick = runCatching { val a = JSONArray(sp.getString("quick", null)); List(a.length()) { a.getString(it) } }
+                .getOrDefault(d.quick),
+            paneTab = sp.getString("paneTab", d.paneTab) ?: d.paneTab,
+            volumeShutter = sp.getBoolean("volumeShutter", d.volumeShutter),
         )
     }
 
@@ -58,6 +85,7 @@ class SettingsStore(ctx: Context) {
             it.copy(
                 pollSec = it.pollSec.coerceIn(0.1, 5.0),
                 retrySec = it.retrySec.coerceIn(1.0, 15.0),
+                lcdHoldSec = it.lcdHoldSec.coerceIn(0.0, 30.0),
                 recent = it.recent.distinct().take(6),
             )
         }
@@ -70,6 +98,11 @@ class SettingsStore(ctx: Context) {
             .putString("pattern", s.pattern).putString("job", s.job).putString("prefix", s.prefix)
             .putBoolean("autoShow", s.autoShow).putBoolean("keepScreenOn", s.keepScreenOn)
             .putBoolean("paneOpen", s.paneOpen)
+            .putString("saveTo", s.saveTo).putBoolean("lcdReview", s.lcdReview).putFloat("lcdHoldSec", s.lcdHoldSec.toFloat())
+            .putString("memoryPrefix", s.memoryPrefix).putInt("memoryCounter", s.memoryCounter)
+            .putBoolean("cameraAutoConnect", s.cameraAutoConnect).putBoolean("cameraPaneOpen", s.cameraPaneOpen)
+            .putString("quick", JSONArray(s.quick).toString())
+            .putString("paneTab", s.paneTab).putBoolean("volumeShutter", s.volumeShutter)
             .apply()
     }
 

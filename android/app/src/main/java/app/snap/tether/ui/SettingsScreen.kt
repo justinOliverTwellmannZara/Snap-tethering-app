@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import app.snap.tether.BuildConfigInfo
 import app.snap.tether.SnapApp
 import app.snap.tether.store.Names
+import app.snap.tether.store.Settings
+import app.snap.tether.camera.Tether
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -98,6 +100,63 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("settingsScroll"),
             contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+
+                SectionTitle("Camera on a cable")
+                Card {
+                    val cam by app.tether.state.collectAsState()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(camColor(cam))
+                        Spacer(Modifier.width(10.dp))
+                        Text(camWord(cam) + (if (cam.model.isNotEmpty() && cam.phase != Tether.Phase.NONE) " — ${cam.model}" else ""),
+                            color = C.text, fontSize = 15.sp, modifier = Modifier.weight(1f).testTag("camSettingsState"))
+                        if (!cam.connected) BigButton("Connect", primary = true, onClick = { app.tether.connectNow() })
+                    }
+                    SwitchRow("Connect to a camera as soon as it's plugged in", s.cameraAutoConnect, "camAutoSwitch") { on ->
+                        app.settings.update { it.copy(cameraAutoConnect = on) }
+                    }
+                    Text("SAVE TO (also on the Camera pane)", color = C.text, fontSize = 16.sp,
+                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+                    Choice(listOf("card" to "Card\n(RAWs stay there)", "both" to "Card and\ntablet", "tablet" to "Tablet only\n(no card needed)"),
+                        s.saveTo, "saveToSetting") { k -> app.tether.send(Tether.Cmd.SaveTo(k)) }
+                    SwitchRow("Review each shot on the camera's screen", s.lcdReview, "reviewSwitch",
+                        help = if (cam.reviewSupported == false) "This camera doesn't let a computer change this; RAW copies still wait while you review." else null) { on ->
+                        app.settings.update { it.copy(lcdReview = on) }; app.tether.send(Tether.Cmd.Review)
+                    }
+                    if (s.lcdReview) Stepper("RAW copies wait after the last shot", s.lcdHoldSec, "s", listOf(3.0, 5.0, 8.0, 12.0, 20.0), "hold") { v ->
+                        app.settings.update { it.copy(lcdHoldSec = v) }
+                    }
+                    SwitchRow("The tablet's volume buttons fire the shutter", s.volumeShutter, "volumeSwitch") { on ->
+                        app.settings.update { it.copy(volumeShutter = on) }
+                    }
+                    TextRow("Name for shots straight to the tablet", s.memoryPrefix, "SNAP", "memoryPrefixField",
+                        help = "Used when the camera gives no file name: ${s.memoryPrefix.ifEmpty { "SNAP" }}_0001.JPG") { v ->
+                        app.settings.update { it.copy(memoryPrefix = Names.clean(v).take(12)) }
+                    }
+                    Text("Main settings on the Camera pane", color = C.text, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+                    val known = (cam.all ?: cam.quick).ifEmpty { null }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val opts = known?.filter { it.writable && !app.tether.managed(it) }?.map { it.def.name to it.def.label }
+                            ?: QUICK_LABELS.toList()
+                        for ((name, label) in opts) {
+                            val on = name in s.quick
+                            Box(
+                                Modifier.height(48.dp).background(if (on) C.accent else C.raised, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        app.settings.update { it.copy(quick = if (on) it.quick - name else it.quick + name) }
+                                        app.tether.send(Tether.Cmd.Refresh)
+                                    }.padding(horizontal = 14.dp).testTag("quick_$name"),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(label, color = if (on) androidx.compose.ui.graphics.Color.White else C.text, fontSize = 15.sp) }
+                        }
+                    }
+                    if (known == null) Text("Connect the camera to choose from all of its settings.", color = C.dim, fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 6.dp))
+                    BigButton("Main settings back to the usual ones", onClick = {
+                        app.settings.update { it.copy(quick = Settings.DEFAULT_QUICK) }; app.tether.send(Tether.Cmd.Refresh)
+                    }, modifier = Modifier.padding(top = 10.dp).testTag("quickReset"))
+                    Text("RAW files go into the session folder next to their JPEGs. Stars are written into the RAW too " +
+                        "(where Photo Mechanic looks first).", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                }
 
                 SectionTitle("Wireless device")
                 Card {
@@ -241,6 +300,11 @@ fun SettingsScreen(app: SnapApp, onBack: () -> Unit) {
     }
 }
 
+private val QUICK_LABELS = linkedMapOf("iso" to "ISO Speed", "f-number" to "F-Number", "shutterspeed" to "Shutter Speed",
+    "exposurecompensation" to "Exposure Compensation", "whitebalance" to "WhiteBalance", "d01e" to "Color Temperature (K)",
+    "imagequality" to "Image Quality", "exposuremetermode" to "Exposure Metering Mode", "focusmode" to "Focus Mode",
+    "autoiso" to "Auto ISO", "focusmetermode" to "Focus Metering Mode", "capturemode" to "Still Capture Mode", "dlighting" to "Active D-Lighting")
+
 fun reportText(ctx: Context, app: SnapApp): String {
     val st = app.wireless.state.value
     val lines = ArrayList<String>()
@@ -250,8 +314,13 @@ fun reportText(ctx: Context, app: SnapApp): String {
     lines += "Received ${st.received}, failed ${st.failed}, on device ${st.onDevice}, not brought in ${st.earlier}, downloading ${st.downloading}"
     lines += "Message: ${st.message}"
     lines += "Shots in this session: ${app.store.current.shots.size}"
+    val cam = app.tether.state.value
+    lines += "Camera (cable): ${cam.phase}, ${cam.model.ifEmpty { "-" }}, battery ${cam.battery ?: "-"}%, ${cam.freeText.ifEmpty { "-" }}, " +
+        "SAVE TO ${cam.saveTo}, RAWs queued ${cam.rawQueue}, rated RAWs on card ${cam.ratedOnCard}"
     lines += "--- device messages ---"
     lines += app.wireless.reportLines()
+    lines += "--- camera messages ---"
+    lines += app.tether.logText().lines()
     val folders = app.store.pastFolders() + app.store.current.folder
     return Names.scrub(lines.joinToString("\n"), folders)
 }
@@ -268,10 +337,13 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(label: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, on: Boolean, tag: String, help: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = TOUCH).clickable { onChange(!on) }.testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = C.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = C.text, fontSize = 16.sp)
+            if (help != null) Text(help, color = C.dim, fontSize = 13.sp)
+        }
         Switch(checked = on, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = Color.White))
     }
