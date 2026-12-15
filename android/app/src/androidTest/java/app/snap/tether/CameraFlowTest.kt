@@ -253,6 +253,9 @@ class CameraFlowTest {
         shot("bracket-dialog")
         tap("bracketGo")
         waitFor("3 bracketed shots", 60_000) { shots().size == n + 3 }
+        val names = shots().takeLast(3).map { it.name }
+        assertEquals("each bracketed shot its own name: $names", 3, names.toSet().size)
+        assertTrue(names.toString(), shots().takeLast(3).all { it.rawUri != null })
         waitFor("compensation put back") { cam().bracket.isEmpty() && sim.props[Ptp.DPC_ExposureBiasCompensation]!!.value == 0L }
 
         // All camera settings: find one, change it

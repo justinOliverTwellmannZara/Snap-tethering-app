@@ -506,53 +506,62 @@ class Tether(
 
     // ------------------------------------------------------------------ straight to the tablet (camera memory)
 
+    /** One shot out of the camera's memory: its JPEG and / or RAW. */
+    private class MemShot(var jpeg: Pair<ByteArray, String>? = null, var raw: Pair<android.net.Uri, String>? = null, var rawCamName: String = "")
+
+    /**
+     * Shots kept in the camera's memory (SAVE TO: TABLET). Several can be waiting (a burst,
+     * a bracket): they come out oldest first, a JPEG and a RAW in a row being one shot.
+     */
     private suspend fun drainMemory(c: NikonCamera) {
         memoryPending = false
-        var jpeg: Pair<ByteArray, String>? = null
-        var raw: Pair<android.net.Uri, String>? = null
-        var rawCamName = ""
-        val s = settings.now
-        val number = s.memoryCounter + 1
-        var got = 0
-        for (i in 0 until 6) {
-            val oi = try { c.objectInfo(Ptp.SDRAM_OBJECT.toLong() and 0xFFFFFFFFL) } catch (e: Exception) { break }
+        val h = Ptp.SDRAM_OBJECT.toLong() and 0xFFFFFFFFL
+        var shot = MemShot()
+        var number = settings.now.memoryCounter + 1
+        var done = 0
+        suspend fun finish() {
+            if (shot.jpeg == null && shot.raw == null) return
+            settings.update { it.copy(memoryCounter = number % 10000) }
+            number = number % 10000 + 1
+            lastShotAt = System.currentTimeMillis()
+            val j = shot.jpeg; val r = shot.raw
+            if (j != null) {
+                val saved = store.save(j.first, j.second)
+                if (r != null) store.update(saved.id) { it.copy(rawUri = r.first.toString(), rawName = r.second) }
+                _arrived.tryEmit(saved.id)
+            } else if (r != null) {
+                val pv = store.readPreviewFromRaw(r.first)
+                if (pv != null) _arrived.tryEmit(store.addRawOnly(pv, r.first, r.second, shot.rawCamName).id)
+                else notice("A RAW was saved, but its picture couldn't be shown.")
+            }
+            update { it.copy(shots = it.shots + 1) }
+            done++
+            shot = MemShot()
+        }
+        for (i in 0 until 60) {
+            val oi = try { c.objectInfo(h) } catch (e: Exception) { break }
             val isJpeg = oi.isJpeg
+            if ((isJpeg && shot.jpeg != null) || (!isJpeg && shot.raw != null)) finish()   // the next shot starts
             val ext = if (isJpeg) "JPG" else "NEF"
             val camName = oi.filename.takeIf { it.isNotEmpty() && !it.startsWith("capt", true) }?.let {
                 it.substringBeforeLast('.') + "." + ext
-            } ?: "%s_%04d.%s".format(s.memoryPrefix.ifEmpty { "SNAP" }, number, ext)
+            } ?: "%s_%04d.%s".format(settings.now.memoryPrefix.ifEmpty { "SNAP" }, number, ext)
             val t0 = System.currentTimeMillis()
             try {
-                if (isJpeg) {
-                    jpeg = c.read(Ptp.SDRAM_OBJECT.toLong() and 0xFFFFFFFFL) to camName
-                } else {
-                    rawCamName = camName
-                    raw = copyRawFile(c, RawJob(Ptp.SDRAM_OBJECT.toLong() and 0xFFFFFFFFL, camName, oi.size, null, inMemory = true))
+                if (isJpeg) shot.jpeg = c.read(h) to camName
+                else {
+                    shot.rawCamName = camName
+                    shot.raw = copyRawFile(c, RawJob(h, camName, oi.size, null, inMemory = true)) ?: break
                 }
             } catch (e: PtpError) {
                 log("camera memory: ${ref(camName)} failed ${e.message}")
                 break
             }
-            got++
             log("camera memory: ${ref(camName)} %.1f MB in %d ms".format(oi.size / 1e6, System.currentTimeMillis() - t0))
-            runCatching { c.deleteFromMemory(Ptp.SDRAM_OBJECT.toLong() and 0xFFFFFFFFL) }
-                .onFailure { log("camera memory: couldn't clear (${it.message})") }
+            runCatching { c.deleteFromMemory(h) }.onFailure { log("camera memory: couldn't clear (${it.message})") }
         }
-        if (got == 0) return
-        settings.update { it.copy(memoryCounter = number % 10000) }
-        lastShotAt = System.currentTimeMillis()
-        val j = jpeg
-        val r = raw
-        if (j != null) {
-            val shot = store.save(j.first, j.second)
-            if (r != null) store.update(shot.id) { it.copy(rawUri = r.first.toString(), rawName = r.second) }
-            _arrived.tryEmit(shot.id)
-        } else if (r != null) {
-            val pv = store.readPreviewFromRaw(r.first)
-            if (pv != null) _arrived.tryEmit(store.addRawOnly(pv, r.first, r.second, rawCamName).id)
-            else notice("A RAW was saved, but its picture couldn't be shown.")
-        }
-        update { it.copy(shots = it.shots + 1) }
+        finish()
+        if (done > 1) log("camera memory: $done shots")
     }
 
     // ------------------------------------------------------------------ RAW copies
