@@ -24,6 +24,7 @@ import app.snap.tether.camera.Ptp
 import app.snap.tether.camera.RawFile
 import app.snap.tether.camera.Tether
 import app.snap.tether.store.Xmp
+import app.snap.tether.store.Settings
 import app.snap.tether.ui.reportText
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -178,7 +179,8 @@ class CameraFlowTest {
         Thread.sleep(4500)
         assertNull("SAVE TO CARD leaves RAWs on the card", shots()[3].rawUri)
         assertNotNull(shots()[3].card)
-        tap("star2")              // the newest is shown: shot 5
+        tap("thumb4")
+        tap("star2")
         waitFor("shot 5 rated") { shots()[4].rating == 2 }
         waitFor("COPY RATED RAWS counts rated shots without RAWs") {
             rule.onAllNodes(hasText("COPY RATED RAWS (", substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -219,8 +221,24 @@ class CameraFlowTest {
         tap("liveView")
         waitFor("live picture") { app.tether.live.value != null && cam().live == "on" }
         shot("live-view")
+        val afBefore = sim.opLog.count { it == Ptp.NIKON_AfDrive }
         tag("liveImage").performTouchInput { click(center) }
-        waitFor("focus point moved") { sim.opLog.contains(Ptp.NIKON_ChangeAfArea) }
+        waitFor("focus point moved, then focused (AF ON TAP)") {
+            sim.opLog.contains(Ptp.NIKON_ChangeAfArea) && sim.opLog.count { it == Ptp.NIKON_AfDrive } == afBefore + 1
+        }
+        tap("lvAfOnTap")
+        waitFor("AF ON TAP off") { !app.settings.now.lvAfOnTap }
+        val moves = sim.opLog.count { it == Ptp.NIKON_ChangeAfArea }
+        tag("liveImage").performTouchInput { click(topLeft + androidx.compose.ui.geometry.Offset(width * 0.2f, height * 0.3f)) }
+        waitFor("moved without focusing") { sim.opLog.count { it == Ptp.NIKON_ChangeAfArea } == moves + 1 }
+        Thread.sleep(500)
+        assertEquals(afBefore + 1, sim.opLog.count { it == Ptp.NIKON_AfDrive })
+        tap("lvAf")
+        waitFor("AF button") { sim.opLog.count { it == Ptp.NIKON_AfDrive } == afBefore + 2 }
+        tap("lvGrid")
+        waitFor("grid on") { app.settings.now.lvGrid }
+        tap("lvShoot")
+        waitFor("shot from live view") { shots().size == 8 }
         tap("zoom_100%")
         waitFor("zoomed to 100%") { sim.props[Ptp.DPC_NIKON_LiveViewImageZoomRatio]!!.value == 6L }
         shot("live-view-100")
@@ -253,6 +271,43 @@ class CameraFlowTest {
         rule.waitForIdle()
         tag("setting_recordingmedia").assertExists()
         tap("allBack")
+
+        // disconnect and connect again from the pane
+        tap("camDisconnect")
+        waitFor("disconnected") { cam().phase == Tether.Phase.FOUND }
+        Thread.sleep(2500)
+        assertEquals("stays disconnected until asked", Tether.Phase.FOUND, cam().phase)
+        tap("camConnect")
+        waitFor("connected again") { cam().connected && cam().quick.isNotEmpty() }
+
+        // Settings: the camera section
+        tap("paneSettings")
+        waitFor("settings open") { runCatching { tag("camSettingsState").assertExists(); true }.getOrDefault(false) }
+        shot("settings-camera")
+        tap("volumeSwitch")
+        waitFor("volume shutter off") { !app.settings.now.volumeShutter }
+        val taken = sim.shotsTaken
+        inst.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
+        Thread.sleep(1000)
+        assertEquals("volume buttons off: no shot", taken, sim.shotsTaken)
+        tap("volumeSwitch")
+        waitFor("volume shutter on") { app.settings.now.volumeShutter }
+        tap("camAutoSwitch"); waitFor("auto-connect off") { !app.settings.now.cameraAutoConnect }
+        tap("camAutoSwitch"); waitFor("auto-connect on") { app.settings.now.cameraAutoConnect }
+        tap("reviewSwitch"); waitFor("review on") { app.settings.now.lcdReview }
+        tap("reviewSwitch"); waitFor("review off") { !app.settings.now.lcdReview }
+        tap("quick_autoiso")
+        waitFor("Auto ISO off the pane") { "autoiso" !in app.settings.now.quick }
+        tap("quick_d200")
+        waitFor("an unnamed setting on the pane") { "d200" in app.settings.now.quick }
+        tap("settingsBack")
+        waitFor("pane updated") { cam().quick.none { it.def.name == "autoiso" } }
+        waitFor("it's on the pane") { cam().quick.any { it.def.name == "d200" } }
+        tag("setting_autoiso").assertDoesNotExist()
+        tap("paneSettings")
+        tap("quickReset")
+        waitFor("main settings back") { app.settings.now.quick == Settings.DEFAULT_QUICK }
+        tap("settingsBack")
 
         // unplugged and back
         SimHooks.unplug()

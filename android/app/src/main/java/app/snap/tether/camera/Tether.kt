@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.selects.onTimeout
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -288,7 +289,12 @@ class Tether(
 
     private suspend fun run(c: NikonCamera) {
         while (true) {
-            val cmd = withTimeoutOrNull(if (busyWithFiles() || liveOn) 5 else 80) { cmds.receive() }
+            // select (not withTimeoutOrNull around receive, which can drop a command when the timeout races it)
+            val wait = if (busyWithFiles() || liveOn) 5L else 80L
+            val cmd = cmds.tryReceive().getOrNull() ?: select<Cmd?> {
+                cmds.onReceive { it }
+                onTimeout(wait) { null }
+            }
             if (cmd is Cmd.Disconnect) { leave(c); return }
             if (cmd != null) handle(c, cmd)
             events(c)
